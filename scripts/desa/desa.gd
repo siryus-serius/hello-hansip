@@ -36,6 +36,8 @@ const TINGGI_PENANDA: float = 40.0
 const WARNA_PERKIRAAN: Color = Color(1.0, 0.55, 0.3, 0.8)
 const MODE_DISPATCH: int = 100
 const WARNA_PENANDA_MISI: Color = Color(1.0, 0.85, 0.35)   # penanda misi Balai Desa (kuning)
+const WARNA_KABUT: Color = Color(0.04, 0.05, 0.09, 0.62)   # wilayah yang belum terbuka
+const WARNA_TEPI_KABUT: Color = Color(1.0, 0.82, 0.4, 0.9)
 # Massa protes di depan balai (misi gagal)
 const TEX_EMOTE_MARAH: Texture2D = preload("res://assets/ui/emote/angry.png")
 const MASSA_PER_BARIS: int = 8
@@ -131,6 +133,11 @@ var _lampu_jenis: Array[String] = []               # "jalan", "surya", "bangunan
 var _pos_cadangan: Array[Vector2] = []             # lahan yang disisihkan untuk pos baru
 var _cadang_terakhir: Vector2
 var _label_usaha: Dictionary = {}                  # id usaha → Label di peta
+var _area: Rect2 = GameState.WILAYAH_TERBUKA[1]     # wilayah yang rumah & lampunya sudah terdaftar
+var _rumah_terkunci: Array[Dictionary] = []         # {pos, tempat} di wilayah berkabut
+var _lampu_terkunci: Array[Vector2] = []
+var _kabut: Node2D
+var _area_kabut: Rect2                              # area terang yang sedang digambar (dianimasikan)
 var _graf: AStar2D
 var _ikuti_hansip: bool = false   # uji: kamera mengikuti hansip pertama
 var _simpul_ruas: Array = []                       # per ruas jalan: id simpul berurutan
@@ -192,6 +199,16 @@ func _ready() -> void:
 		GameState.terapkan_muatan(_pasang_pos_di, _pasang_lampu_di)
 	else:
 		GameState.jumlah_lampu_awal = GameState.jumlah_lampu()
+	_buat_kabut()
+	_terapkan_wilayah(false)   # game dimuat: buka wilayah sesuai level Balai tersimpan
+	GameState.wilayah_meluas.connect(_terapkan_wilayah.bind(true))
+	# Guncangan layar: kebakaran masuk, laporan/misi gagal.
+	GameState.misi_baru.connect(func(l: Laporan) -> void:
+		if l.misi == "kebakaran":
+			kamera.call("guncang", 8.0, 0.5))
+	GameState.laporan_ditutup.connect(func(_l: Laporan, berhasil: bool) -> void:
+		if not berhasil:
+			kamera.call("guncang", 5.0, 0.3))
 	for i in JUMLAH_NPC_SHEET:
 		_tex_npc.append(load("res://assets/karakter/npc/npc_%02d.png" % (i + 1)))
 	_buat_gradasi_langit()
@@ -580,7 +597,11 @@ func _coba_pasang(path: String, kurva: Curve2D, d: float, sisi: int, skala: floa
 			if pekarangan:
 				_buat_pagar(tapak, normal, pos.x)
 				_nomor_rumah[idx_jalan] += 1
-				GameState.daftar_rumah(pos, "%s No. %d" % [NAMA_JALAN[idx_jalan], _nomor_rumah[idx_jalan]])
+				var tempat: String = "%s No. %d" % [NAMA_JALAN[idx_jalan], _nomor_rumah[idx_jalan]]
+				if _area.has_point(pos):
+					GameState.daftar_rumah(pos, tempat)
+				else:   # di wilayah berkabut: didaftarkan saat Balai naik level
+					_rumah_terkunci.append({"pos": pos, "tempat": tempat})
 			return w + (PEKARANGAN_SAMPING * 2.0 if pekarangan else 0.0)
 		k += 4.0
 	return 0.0
@@ -707,7 +728,10 @@ func _daftarkan_lampu_terakhir(surya: bool = false) -> void:
 	var sp: Sprite2D = objek.get_child(objek.get_child_count() - 1) as Sprite2D
 	if surya:
 		sp.modulate = WARNA_LAMPU_SURYA
-	GameState.daftar_lampu(sp.position, surya)
+	if _area.has_point(sp.position):
+		GameState.daftar_lampu(sp.position, surya)
+	else:
+		_lampu_terkunci.append(sp.position)
 	_tambah_cahaya(sp.position + Vector2(0.0, -TEX_LAMPU.get_height() * 0.8), "surya" if surya else "jalan")
 
 
@@ -715,13 +739,110 @@ func _daftarkan_lampu_terakhir(surya: bool = false) -> void:
 func _pasang_pos(i: int) -> bool:
 	var wilayah: Rect2 = GameState.rt[i].wilayah
 	for pos in _pos_cadangan:
-		if wilayah.has_point(pos):
+		if wilayah.has_point(pos) and _area.has_point(pos):
 			_pos_cadangan.erase(pos)
 			_tambah_sprite(load("res://assets/bangunan/pos_hansip.png"), pos, 1.0)
 			GameState.rt[i].posisi_pos = pos
 			_perbarui_langit()
 			return true
 	return false
+
+
+# ---------------------------------------------------------------- wilayah terbuka & kabut
+
+## Daftarkan rumah & lampu di wilayah yang baru terbuka (bertahap per level agar urutan sama seperti main biasa),
+## lalu kabut menyusut. animasi=false dipakai saat game dimuat.
+func _terapkan_wilayah(animasi: bool) -> void:
+	var baru: int = 0
+	for lv in range(1, GameState.level_balai + 1):
+		var r: Rect2 = GameState.wilayah_terbuka(lv)
+		if _area.encloses(r):
+			continue
+		_area = r
+		var sisa: Array[Dictionary] = []
+		for d in _rumah_terkunci:
+			if r.has_point(d["pos"]):
+				GameState.daftar_rumah(d["pos"], d["tempat"])
+				baru += 1
+			else:
+				sisa.append(d)
+		_rumah_terkunci = sisa
+		var sisa_lampu: Array[Vector2] = []
+		for p in _lampu_terkunci:
+			if r.has_point(p):
+				GameState.daftar_lampu(p)
+			else:
+				sisa_lampu.append(p)
+		_lampu_terkunci = sisa_lampu
+	if baru == 0 and not animasi:
+		_gambar_kabut(_area)
+		return
+	if animasi:
+		var tw: Tween = create_tween()
+		tw.tween_method(_gambar_kabut, _area_kabut, _area, 2.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		if baru > 0:
+			GameState.kejadian.emit(tr("Wilayah desa meluas! %d rumah baru harus dijaga.") % baru, false)
+	else:
+		_gambar_kabut(_area)
+	GameState.bangunan_berubah.emit()
+
+
+func _buat_kabut() -> void:
+	_kabut = Node2D.new()
+	_kabut.z_index = 50   # di atas rumah & pohon
+	add_child(_kabut)
+	for i in 4:
+		var p: Polygon2D = Polygon2D.new()
+		p.color = WARNA_KABUT
+		_kabut.add_child(p)
+	var tepi: Line2D = Line2D.new()
+	tepi.name = "Tepi"
+	tepi.width = 4.0
+	tepi.default_color = WARNA_TEPI_KABUT
+	_kabut.add_child(tepi)
+	var tanda: Label = Label.new()
+	tanda.name = "Tanda"
+	tanda.add_theme_font_size_override("font_size", 22)
+	tanda.add_theme_color_override("font_color", Color("ffd27a"))
+	tanda.add_theme_color_override("font_outline_color", Color.BLACK)
+	tanda.add_theme_constant_override("outline_size", 6)
+	_kabut.add_child(tanda)
+	var denyut: Tween = tepi.create_tween().set_loops()
+	denyut.tween_property(tepi, "modulate:a", 0.4, 1.0).set_trans(Tween.TRANS_SINE)
+	denyut.tween_property(tepi, "modulate:a", 1.0, 1.0).set_trans(Tween.TRANS_SINE)
+
+
+## Empat kotak gelap di luar `r` + garis tepi + tulisan level berikutnya.
+func _gambar_kabut(r: Rect2) -> void:
+	_area_kabut = r
+	var peta: Rect2 = Rect2(Vector2.ZERO, UKURAN_PETA)
+	var kotak: Array[Rect2] = [
+		Rect2(peta.position.x, peta.position.y, peta.size.x, r.position.y),
+		Rect2(peta.position.x, r.end.y, peta.size.x, peta.end.y - r.end.y),
+		Rect2(peta.position.x, r.position.y, r.position.x, r.size.y),
+		Rect2(r.end.x, r.position.y, peta.end.x - r.end.x, r.size.y),
+	]
+	for i in 4:
+		var k: Rect2 = kotak[i]
+		(_kabut.get_child(i) as Polygon2D).polygon = PackedVector2Array([k.position, Vector2(k.end.x, k.position.y), k.end, Vector2(k.position.x, k.end.y)])
+	var penuh: bool = r.encloses(peta)
+	var tepi: Line2D = _kabut.get_node("Tepi")
+	tepi.visible = not penuh
+	tepi.points = PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position])
+	var tanda: Label = _kabut.get_node("Tanda")
+	var lv: int = _level_berikut()
+	tanda.visible = not penuh and lv > 0
+	if lv > 0:
+		tanda.text = tr("Terbuka di Balai Lv%d") % lv
+		tanda.position = Vector2(r.get_center().x - 150.0, maxf(r.position.y - 40.0, 6.0))
+
+
+## Level Balai berikutnya yang membuka wilayah lebih luas (0 = sudah penuh).
+func _level_berikut() -> int:
+	for lv in range(GameState.level_balai + 1, GameState.WILAYAH_TERBUKA.size()):
+		if not _area.encloses(GameState.wilayah_terbuka(lv)):
+			return lv
+	return 0
 
 
 ## Muat game: pos buatan pemain di posisi tersimpan (lahan cadangannya dipakai).
@@ -780,7 +901,7 @@ func _pasang_lampu_baru(i: int, surya: bool = false) -> bool:
 		var idx: int = _rng.randi_range(0, _kurva.size() - 1)
 		var kurva: Curve2D = _kurva[idx]
 		var d: float = _rng.randf_range(20.0, kurva.get_baked_length() - 20.0)
-		if not wilayah.has_point(kurva.sample_baked(d)):
+		if not wilayah.has_point(kurva.sample_baked(d)) or not _area.has_point(kurva.sample_baked(d)):
 			continue
 		if _coba_pasang(TEX_LAMPU.resource_path, kurva, d, -1 if _rng.randf() < 0.5 else 1, 1.0, idx) > 0.0:
 			_daftarkan_lampu_terakhir(surya)

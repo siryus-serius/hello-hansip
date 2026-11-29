@@ -688,32 +688,11 @@ func _tombol_kecil(teks: String, aksi: Callable) -> Button:
 
 
 func _buat_pengaturan() -> void:
-	var r: Array = _popup(tr("Pengaturan"), 460.0)
+	var r: Array = _popup(tr("Pengaturan"), 560.0)
 	_panel_atur = r[0]
 	var kol: VBoxContainer = r[1]
-	kol.add_child(_label(tr("Bahasa"), 16))
-	var pilih: OptionButton = OptionButton.new()
-	pilih.focus_mode = Control.FOCUS_NONE
-	for b: Array in BAHASA:
-		pilih.add_item(b[1])
-		if b[0] == TranslationServer.get_locale().substr(0, 2):
-			pilih.select(pilih.item_count - 1)
-	pilih.item_selected.connect(func(i: int) -> void:
-		Simpanan.simpan("bahasa", BAHASA[i][0])
-		TranslationServer.set_locale(BAHASA[i][0])
-		get_tree().reload_current_scene())
-	kol.add_child(pilih)
-	kol.add_child(_label(tr("Musik"), 16))
-	kol.add_child(_geser(Audio.BUS_MUSIK, "volume_musik"))
-	kol.add_child(_label(tr("Efek suara"), 16))
-	kol.add_child(_geser(Audio.BUS_SFX, "volume_sfx"))
-	var cek: CheckBox = CheckBox.new()
-	cek.text = tr("Tampilkan tutorial lagi saat Main Baru")
-	cek.focus_mode = Control.FOCUS_NONE
-	cek.add_theme_color_override("font_color", WARNA_TEKS)
-	cek.button_pressed = not bool(Simpanan.ambil("tutorial_selesai", false))
-	cek.toggled.connect(func(nyala: bool) -> void: Simpanan.simpan("tutorial_selesai", not nyala))
-	kol.add_child(cek)
+	# Form bertab bersama (Tampilan / Suara / Gameplay / Bahasa). Ganti bahasa = muat ulang menu.
+	kol.add_child(FormPengaturan.bangun(true, func() -> void: get_tree().reload_current_scene()))
 	kol.add_child(_tombol_kecil(tr("Tutup"), func() -> void: _panel_atur.visible = false))
 
 

@@ -1,2 +1,189 @@
 keys,en
 Pengaturan,Settings
+%d KK (sekarang %d),%d households (now %d)
+%d KK mengajukan pindah ke desa (menu Warga).,%d households want to move to the village (Residents menu).
+%d KK pindah ke desa. Total %d KK.,%d households moved in. Total: %d households.
+%d usaha/BUMDes (sekarang %d),%d businesses/BUMDes (now %d)
+%d warga kesal berkumpul di depan Balai Desa. Kepercayaan turun tiap jam selama mereka di sana.,%d annoyed residents gathered in front of the Village Hall. Trust drops every hour while they're there.
+%s MOGOK %d malam karena stres!,%s is ON STRIKE for %d nights from stress!
+%s baru siap dipakai dispatch.,New %s ready for dispatch.
+%s belum punya pos. Bangun pos dulu (menu Bangun).,%s has no post yet. Build one first (Build menu).
+%s berangkat ke %s.,%s heading to %s.
+%s bergabung sebagai hansip!,%s joined as a hansip!
+%s buka di %s! Retribusi %s/hari.,%s opened at %s! Levy %s/day.
+%s dipindah dari Kas Operasional ke Anggaran Pembangunan.,%s moved from Operating Cash to the Development Budget.
+"%s dipindah ke %s, tugasnya jadi Ronda Keliling.","%s moved to %s, now on Patrol Rounds."
+%s gelisah (kepuasan %d). Naikkan keamanan & kemakmuran.,%s is getting restless (satisfaction %d). Boost security & prosperity.
+%s ketiduran saat %s.,%s dozed off during %s.
+%s naik pangkat jadi Senior!,%s got promoted to Senior!
+%s terpasang (%d titik daya).,%s installed (%d power points).
+%s terpasang. Tugaskan hansip Jaga Monitor.,%s installed. Put a hansip on Monitor Duty.
+"%s tumbang kelelahan, pulang tidur.","%s collapsed from exhaustion, went home to sleep."
+%s tutup/pindah karena desa kurang aman atau sepi.,%s closed/moved out because the village is too unsafe or too quiet.
+%s: %s di %s (%d mnt sebelum kabur),%s: %s at %s (%d min before they escape)
+"%s: %s, stres %d → %d.","%s: %s, stress %d → %d."
+Ada calon hansip baru yang melamar (menu Hansip).,A new hansip candidate applied (Hansip menu).
+Anggaran Pembangunan %s,Development Budget %s
+Anggaran Pembangunan tidak cukup.,Not enough Development Budget.
+Api padam! Rumah warga selamat.,Fire's out! The house is saved.
+"Api tak terkendali, rumah warga ludes terbakar!","The fire got out of hand, the house burned down!"
+Balai Desa,Village Hall
+"Balai Desa naik ke Lv%d! Hansip maks %d, pos maks %d.","Village Hall upgraded to Lv%d! Max hansip %d, max posts %d."
+Batas pos tercapai. Upgrade Balai Desa.,Post limit reached. Upgrade the Village Hall.
+"Belum ada perangkat pemantau (DVR/NVR, Balai Lv3+). Beli di menu Bangun.","No monitoring device yet (DVR/NVR, Hall Lv3+). Buy one in the Build menu."
+CCTV %s dipasang di titik buta %s.,%s CCTV installed at a blind spot in %s.
+CCTV maks %d / kualitas belum terbuka di Balai Lv%d.,CCTV max %d / quality not unlocked at Hall Lv%d.
+Capek,Tired
+Desa naik status jadi %s! Wilayah dibagi menjadi %d RT.,Village status is now %s! The area is split into %d RTs.
+Desa naik status: %s!,Village status up: %s!
+Gagal,Failed
+Gagal menyimpan game.,Failed to save the game.
+Gaji hansip telat dibayar! Stres semua +%d.,Hansip wages paid late! Everyone's stress +%d.
+Game tersimpan di slot %d.,Game saved to slot %d.
+Genset maks %d / jenis belum terbuka.,Generator max %d / type not unlocked.
+Genset menyala! RT berdaya: %s.,Generator's running! Powered RTs: %s.
+"Genteng dibetulkan, rumah warga nggak bocor lagi.","Roof tiles fixed, no more leaks."
+Hansip menuju lokasi,Hansip on the way
+Hansip pulang kenyang dan senang. Warga makin akrab.,The hansip came home full and happy. Residents feel closer than ever.
+Hansip sudah maksimal (%d). Upgrade Balai Desa.,Hansip at max (%d). Upgrade the Village Hall.
+Hansip terlambat datang.,The hansip showed up too late.
+Hari %d · Bulan %d · Tahun %d,Day %d · Month %d · Year %d
+Kas Operasional tidak cukup untuk dipindah.,Not enough Operating Cash to transfer.
+Kas Operasional tidak cukup untuk pengumuman.,Not enough Operating Cash for an announcement.
+Kas Operasional tidak cukup untuk rekrut.,Not enough Operating Cash to recruit.
+Kas Operasional tidak cukup.,Not enough Operating Cash.
+"Kas minus %d hari, warga protes. Kepercayaan %d.","Cash in the red for %d days, residents are protesting. Trust %d."
+Kendaraan maks %d / jenis belum terbuka.,Vehicle max %d / type not unlocked.
+Kepercayaan %d (sekarang %d),Trust %d (now %d)
+Lampu jalan baru menyala di %s.,A new street light is on in %s.
+Lampu jalan sudah maksimal (%d). Upgrade Balai Desa.,Street lights at max (%d). Upgrade the Village Hall.
+Lampu surya baru menyala di %s.,A new solar light is on in %s.
+Laporan kedaluwarsa.,Report expired.
+Laporan warga,Resident report
+Level pos maksimal untuk Balai Lv%d.,Max post level for Hall Lv%d.
+Listrik PLN menyala kembali.,PLN power is back on.
+MATI LISTRIK! Semua Bar Maling penuh & terkunci. Pasang teplok tiap RT (menu Dispatch).,BLACKOUT! All Thief Meters are full & locked. Set up oil lamps in every RT (Dispatch menu).
+Malam tanpa kecurian: kepercayaan +%d.,A night without theft: trust +%d.
+Maling kabur saat area disisir.,The thief slipped away during the sweep.
+Maling keburu kabur lewat kebun.,The thief bolted through the garden.
+Maling lolos saat dikejar.,The thief got away during the chase.
+Maling tertangkap basah!,Thief caught red-handed!
+Maling tertangkap! Barang kembali.,Thief caught! Stuff returned.
+Mati listrik,Blackout
+Memasang teplok,Setting up oil lamps
+Menunggu dikirim,Waiting for dispatch
+Menyalakan genset,Starting the generator
+Menyisir area,Sweeping the area
+Minyak tanah habis! Beli di menu Keuangan.,Out of kerosene! Buy some in the Finance menu.
+Misi %s (%s) diabaikan.,Mission %s (%s) ignored.
+Misi %s (%s): %s%s,Mission %s (%s): %s%s
+Misi dari Balai Desa: %s di %s.,Mission from the Village Hall: %s at %s.
+Mogok,On strike
+Ngantuk berat,Super sleepy
+Ngedumel,Grumbling
+Patroli hansip,Hansip patrol
+Pengumuman PLN: pemadaman bergilir malam ini sekitar pukul %02d:00. Siapkan minyak tanah!,PLN announcement: rolling blackout tonight around %02d:00. Stock up on kerosene!
+Perangkat tidak bisa dibeli (level balai / sudah ada / DVR maks 1 per pos).,Can't buy this device (hall level / already owned / max 1 DVR per post).
+Pos %s naik ke Lv%d (kapasitas jaga %d).,Post %s upgraded to Lv%d (guard capacity %d).
+Pos %s penuh (kapasitas %d). Upgrade pos untuk menambah.,Post %s is full (capacity %d). Upgrade the post for more room.
+Pos Kamling %s berdiri!,Guard Post %s is up!
+Posko Induk,Main Command Post
+Protes,Protesting
+Rekaman CCTV: %d maling terekam tanpa ada yang memantau. Tugaskan hansip Jaga Monitor.,CCTV footage: %d thieves recorded with nobody watching. Put a hansip on Monitor Duty.
+Ronda dimulai. Bar Maling tertinggi %s %d.,Night patrol begins. Highest Thief Meter: %s %d.
+Sedang dikerjakan,In progress
+Segar,Fresh
+Selamat datang kembali di %s!,Welcome back to %s!
+Selesai,Done
+Selesai.,Done.
+"Selokan lancar lagi, jalan kering.","The ditch flows again, the road is dry."
+Semangat,Fired up
+"Speaker dikecilkan. Tetangga minta maaf, kampung tenang lagi.","Speaker turned down. The neighbor apologized, peace is back."
+Status desa minimal %s (sekarang %s),Village status at least %s (now %s)
+"Subuh tiba, laporan ditutup.","Dawn's here, report closed."
+Syarat upgrade balai belum terpenuhi.,Village Hall upgrade requirements not met yet.
+"Teplok menyala, Bar Maling %s tidak terkunci lagi.","Oil lamps lit, %s Thief Meter is unlocked again."
+"Terlambat, maling sudah kabur.","Too late, the thief is long gone."
+Tertekan,Stressed
+"Tidak ada hansip yang datang, warga kecewa.","No hansip showed up, residents are disappointed."
+Tidak ada lahan untuk pos di %s.,No land for a post in %s.
+Tidak ada tempat untuk lampu baru di %s.,No room for a new light in %s.
+"Tidak ada yang datang, maling kabur.","Nobody came, the thief escaped."
+Tumbang,Collapsed
+Warga mengajukan izin %s (menu Warga).,Residents applied for a %s permit (Residents menu).
+Warga yang protes di depan Balai Desa sudah bubar.,The protesters in front of the Village Hall have gone home.
+belum ada (daya kurang),none yet (not enough power)
+Nyalakan Genset,Start Generator
+Pasang Teplok,Set Up Oil Lamps
+Warung Kopi,Coffee Stall
+Warung Makan,Food Stall
+Konter Pulsa,Phone Credit Kiosk
+Toko Kelontong,Grocery Shop
+Pemancingan,Fishing Pond
+Bengkel Motor,Motorbike Workshop
+Apotek,Pharmacy
+Toko Bangunan,Hardware Store
+Toko Pakaian,Clothing Store
+Bar Maling RT −1/jam (ramai sampai malam),RT Thief Meter −1/hour (busy until late)
+Gorengan 30% lebih murah,Fried snacks 30% cheaper
+Laporan warga masuk lebih cepat,Resident reports come in faster
+Kemakmuran +,Prosperity +
+Kemakmuran ++,Prosperity ++
+Healing mancing +20%,Fishing healing +20%
+Perawatan kendaraan −50%,Vehicle upkeep −50%
+Hansip tumbang pulih lebih cepat,Collapsed hansip recover faster
+Biaya bangun −15%,Build costs −15%
+"Kepercayaan +0,2/hari",Trust +0.2/day
+Kecil,Small
+Menengah,Medium
+Besar,Large
+Analog Bekas,Used Analog
+Onthel,Old Bicycle
+Motor Bebek,Step-Through Scooter
+Motor Trail,Dirt Bike
+Genset Kecil,Small Generator
+Genset Sedang,Medium Generator
+Panel Surya,Solar Panel
+Tertinggal,Underdeveloped
+Berkembang,Developing
+Maju,Advanced
+Mandiri,Self-Reliant
+Jaga Pos,Post Duty
+Ronda Keliling,Patrol Rounds
+Ketuk Tiang,Pole Knocking
+Jaga Monitor,Monitor Duty
+Libur,Day Off
+Main catur,Play chess
+Pijat Mbok Sum,Massage by Mbok Sum
+Mancing di empang,Fishing at the pond
+Voli sore,Afternoon volleyball
+Nonton bola bareng,Watch football together
+Anggota,Member
+Kepala Regu,Squad Leader
+catur,chess
+mancing,fishing
+voli,volleyball
+nonton bola,watching football
+Cekatan,Nimble
+Penakut,Scaredy-cat
+Tukang Tidur,Sleepyhead
+Jago Lobi Warga,Smooth Talker
+Maling Jemuran,Laundry Thief
+Maling Ayam,Chicken Thief
+Ternyata kucing di genteng.,Turns out it was a cat on the roof.
+Ternyata Pak RT pulang larut dari kondangan.,Turns out it was Pak RT coming home late from a wedding party.
+Ternyata kambing lepas nyenggol jemuran.,Turns out a loose goat bumped the clothesline.
+"Ternyata angin, jemurannya cuma jatuh.","Turns out it was the wind, the laundry just fell."
+"Ternyata anak kos lupa kunci, manjat pagar sendiri.","Turns out a boarder forgot their keys and climbed their own fence."
+Selokan Mampet,Clogged Ditch
+Maling di Rumah,Thief in the House
+Kegaduhan,Noise Complaint
+Atap Bocor,Leaky Roof
+Undangan Makan-makan,Dinner Invitation
+Kebakaran,Fire
+"Air selokan meluap ke jalan, warga minta dibersihkan.","The ditch is overflowing onto the road, residents want it cleaned."
+Pemilik rumah melihat orang mencurigakan masuk pekarangan.,The homeowner saw someone suspicious sneak into the yard.
+"Tetangga nyetel dangdut kencang banget, warga sekitar nggak bisa istirahat.","A neighbor is blasting dangdut way too loud, nobody nearby can rest."
+"Genteng melorot, air masuk rumah. Butuh tenaga (lebih cepat kalau dikirim berdua).","Roof tiles slipped and water's getting in. Needs muscle (faster if you send two)."
+Warga syukuran dan mengundang hansip mampir makan. Rezeki nggak boleh ditolak!,"A resident is throwing a thanksgiving feast and invited the hansip over. Never say no to free food!"
+"Api dari dapur warga mulai merembet! Cepat kirim hansip bawa ember. Makin banyak yang dikirim, makin cepat padam.","A kitchen fire is spreading! Send hansip with buckets, quick. The more you send, the faster it's out."

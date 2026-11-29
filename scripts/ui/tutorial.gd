@@ -21,7 +21,7 @@ const LANGKAH: Array = [
 	["Akar/PanelWaktu", "Ini jam desa. Malam (22:00–05:00) waktunya ronda.\nAtur kecepatan waktu di sini, atau tekan Spasi untuk jeda."],
 	["Akar/PanelMaling", "Ini Bar Maling. Makin penuh, makin besar peluang maling datang.\nTurunkan dengan menugaskan hansip ronda keliling, ketuk tiang, atau jaga pos."],
 	["Akar/PanelUang", "Uang desa ada dua kantong: Anggaran Pembangunan dan Kas Operasional.\nKepercayaan warga itu nyawa Bapak. Jangan sampai anjlok!"],
-	["Akar/NavBawah", "Semua menu ada di bawah (tombol 1–9).\nDispatch (1) untuk laporan maling, Hansip (2) untuk atur tugas & istirahat, Misi (6) untuk permintaan dari Balai Desa."],
+	["Akar/NavBawah", "Semua menu ada di bawah (tombol 1–9).\nDispatch (1) untuk laporan patroli & CCTV, Laporan (8) untuk laporan warga, Hansip (2) untuk atur tugas, Misi (6) untuk permintaan Balai Desa. Angka merah = ada yang menunggu!"],
 	["", "Kalau ada misi atau laporan, akan ada bunyi dan kartu notifikasi.\nKalau misi gagal, warga berkumpul protes di depan Balai Desa dan kepercayaan turun pelan-pelan. Jangan dibiarkan!"],
 	["", "Geser peta pakai WASD atau seret klik kanan, zoom pakai scroll.\nSudah siap? Selamat bertugas, Pak Kades!"],
 ]

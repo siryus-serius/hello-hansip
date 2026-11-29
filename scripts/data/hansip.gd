@@ -116,24 +116,24 @@ func selesai_dispatch(kejar: bool, gagal: bool) -> void:
 
 func status_lelah() -> String:
 	if tumbang:
-		return "Tumbang"
+		return tr("Tumbang")
 	if kelelahan >= BATAS_NGANTUK:
-		return "Ngantuk berat"
+		return tr("Ngantuk berat")
 	if kelelahan >= BATAS_CAPEK:
-		return "Capek"
-	return "Segar"
+		return tr("Capek")
+	return tr("Segar")
 
 
 func status_stres() -> String:
 	if sisa_mogok > 0:
-		return "Mogok"
+		return tr("Mogok")
 	if stres >= BATAS_PROTES:
-		return "Protes"
+		return tr("Protes")
 	if stres >= BATAS_NGEDUMEL:
-		return "Ngedumel"
+		return tr("Ngedumel")
 	if stres >= BATAS_TERTEKAN:
-		return "Tertekan"
-	return "Semangat"
+		return tr("Tertekan")
+	return tr("Semangat")
 
 
 ## Pengali efek tugas & deteksi: skill, capek, stres, sifat.
@@ -154,7 +154,7 @@ func efektivitas() -> float:
 
 
 func nama_pangkat() -> String:
-	return PANGKAT[pangkat]
+	return tr(PANGKAT[pangkat])
 
 
 ## Pengali akurasi CCTV kalau hansip ini operator Jaga Monitor (GDD §27.4).
@@ -172,9 +172,9 @@ func jalani_jam_ronda() -> float:
 	if ketiduran:
 		return 0.0
 	var faktor: float = FAKTOR_TUKANG_TIDUR if sifat == "Tukang Tidur" else 1.0
-	kelelahan = minf(kelelahan + LELAH_PER_JAM[tugas] * faktor, BATAS_TUMBANG)
+	kelelahan = minf(kelelahan + LELAH_PER_JAM[tugas] * faktor * GameState.pengali("lelah"), BATAS_TUMBANG)
 	if kelelahan >= BATAS_LELAH_STRES:
-		stres = minf(stres + STRES_LELAH_PER_JAM, BATAS_MOGOK)
+		stres = minf(stres + STRES_LELAH_PER_JAM * GameState.pengali("stres"), BATAS_MOGOK)
 	if kelelahan >= BATAS_TUMBANG:
 		tumbang = true
 	return BAR_PER_JAM[tugas] * efektivitas()
@@ -188,7 +188,7 @@ func peluang_deteksi() -> float:
 
 func minum_kopi() -> void:
 	kopi_malam_ini += 1
-	var efek: float = KOPI_EFEK / pow(2.0, float(kopi_malam_ini - 1))
+	var efek: float = KOPI_EFEK / pow(2.0, float(kopi_malam_ini - 1)) * GameState.pengali("kopi")
 	if tugas == Tugas.JAGA_POS and gorengan_malam_ini > 0 and kopi_malam_ini == 1:
 		efek += BONUS_NGOPI_DI_POS
 	kelelahan = maxf(kelelahan - efek, 0.0)
@@ -197,7 +197,7 @@ func minum_kopi() -> void:
 
 func makan_gorengan() -> void:
 	gorengan_malam_ini += 1
-	var efek: float = GORENGAN_EFEK
+	var efek: float = GORENGAN_EFEK * GameState.pengali("gorengan")
 	if tugas == Tugas.JAGA_POS and kopi_malam_ini > 0 and gorengan_malam_ini == 1:
 		efek += BONUS_NGOPI_DI_POS
 	kelelahan = maxf(kelelahan - efek, 0.0)
@@ -207,7 +207,7 @@ func makan_gorengan() -> void:
 ## Healing (GDD §6.2): jenis = kunci HEALING. Hobi yang cocok ×1,5.
 func healing(jenis: String) -> void:
 	var d: Dictionary = HEALING[jenis]
-	var efek: float = float(d["stres"]) * (BONUS_HOBI if hobi == jenis else 1.0)
+	var efek: float = float(d["stres"]) * (BONUS_HOBI if hobi == jenis else 1.0) * GameState.pengali("healing")
 	stres = maxf(stres - efek, 0.0)
 	kelelahan = clampf(kelelahan + float(d["lelah"]), 0.0, BATAS_TUMBANG)
 	sudah_healing = true
@@ -219,7 +219,7 @@ func tambah_xp(n: int) -> void:
 
 
 func tambah_stres(n: float) -> void:
-	stres = clampf(stres + n, 0.0, BATAS_MOGOK)
+	stres = clampf(stres + (n * GameState.pengali("stres") if n > 0.0 else n), 0.0, BATAS_MOGOK)
 
 
 ## Dipanggil pukul 05:00. Mengembalikan true kalau hansip mulai mogok.

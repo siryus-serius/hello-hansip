@@ -15,6 +15,10 @@ signal laporan_ditutup(l: Laporan, berhasil: bool)  # laporan selesai/gagal (dip
 signal misi_baru(l: Laporan)                        # misi dari Balai Desa (HUD notif + Audio)
 signal massa_berubah                                # jumlah warga protes di depan balai berubah (peta)
 signal ketuk_tiang(jumlah: int)                     # kentongan tiang listrik tiap jam 00–04 (Audio)
+signal wilayah_meluas                               # Balai naik level → area peta baru terbuka (desa.gd)
+signal game_over(alasan: String)                    # kalah: kepercayaan habis (HUD menampilkan layar kalah)
+signal tawaran_perk(tawaran: Dictionary)            # {sumber, judul, teks, perk: [kunci×3], gratis} → HUD popup
+signal perk_berubah
 signal bangunan_berubah
 signal listrik_berubah(padam: bool)
 signal rt_berubah                 # jumlah/wilayah RT berubah (status desa naik)
@@ -28,7 +32,12 @@ const DETIK_PER_JAM_SIANG: float = 10.0
 const DETIK_PER_JAM_MALAM: float = 40.0
 const HARI_PER_BULAN: int = 10
 const BULAN_PER_TAHUN: int = 12
-const PILIHAN_KECEPATAN: Array[int] = [0, 1, 2, 4]
+const PILIHAN_KECEPATAN: Array[int] = [0, 1, 3, 8]   # jeda, normal, cepat, sangat cepat
+## Wilayah desa yang terbuka per level Balai (indeks = level). Di luar ini berkabut: rumah & lampu belum terdaftar.
+const WILAYAH_TERBUKA: Array[Rect2] = [
+	Rect2(440, 260, 1520, 1080), Rect2(440, 260, 1520, 1080), Rect2(240, 140, 1920, 1320),
+	Rect2(100, 60, 2200, 1480), Rect2(0, 0, 2400, 1600), Rect2(0, 0, 2400, 1600), Rect2(0, 0, 2400, 1600),
+]
 const JEDA_SAAT_LAPORAN_PAGI: bool = true
 
 # --- RT & Bar Maling (GDD §4.2, §25) ---
@@ -177,6 +186,7 @@ const KUNCI_SIMPAN: Array[String] = [
 	"listrik_padam", "sisa_padam", "_jam_padam", "_durasi_padam", "_hari_padam_terakhir",
 	"usaha", "pengajuan_pindah", "pengajuan_usaha", "cctv", "jumlah_dvr", "punya_nvr", "kendaraan", "genset",
 	"_riwayat_keamanan", "_id_usaha", "_status_tercapai", "_malam",
+	"level_bumdes", "kecurian_bulan", "total_tertangkap", "total_kecurian", "perk_aktif", "level_jalan", "hari_iuran_sukarela", "hari_proposal", "hari_hasil_proposal", "sisa_cicilan",
 ]
 ## Properti RT yang disimpan (sisanya — rumah & lampu — dihitung ulang dari peta).
 const KUNCI_RT: Array[String] = ["bar", "ada_pos", "level_pos", "posisi_pos", "teplok", "berdaya", "bar_sebelum_padam"]
@@ -208,6 +218,40 @@ const LISTRIK_PER_LAMPU: int = 200
 const PERAWATAN_HARIAN: int = 1000
 const PERAWATAN_PER_POS: int = 500
 const DANA_DESA_DASAR: int = 300000
+# Evaluasi bulanan → pengali Dana Desa. Skor = 0,4 keamanan + 0,4 kepercayaan + 0,2 kemakmuran − kecurian bulan ini.
+const NILAI_EVALUASI: Array = [[80.0, "A", 1.4], [65.0, "B", 1.15], [45.0, "C", 1.0], [30.0, "D", 0.8], [0.0, "E", 0.6]]
+const PENALTI_EVALUASI_KECURIAN: float = 2.0   # per kecurian bulan ini
+const PENALTI_EVALUASI_MAKS: float = 25.0
+# BUMDes (pendapatan pasif ke Kas Operasional tiap 05:00, × (0,5 + kepercayaan/100))
+const BUMDES: Array[Dictionary] = [
+	{"nama": "Kios BUMDes", "biaya": 150000, "balai": 2, "hasil": 6000},
+	{"nama": "Unit Simpan Pinjam", "biaya": 300000, "balai": 3, "hasil": 14000},
+	{"nama": "Wisata Pemancingan", "biaya": 600000, "balai": 4, "hasil": 28000},
+]
+# Galang dana (aksi pemain, menu Keuangan)
+const IURAN_SUKARELA_PER_KK: int = 400
+const KEPERCAYAAN_IURAN_SUKARELA: float = -3.0
+const JEDA_IURAN_SUKARELA: int = 5           # hari
+const PROPOSAL_MIN: int = 100000
+const PROPOSAL_MAKS: int = 250000
+const TUNGGU_PROPOSAL: int = 3               # hari sampai ada jawaban
+const JEDA_PROPOSAL: int = 10                # hari (sekali sebulan)
+const PINJAMAN: int = 200000
+const CICILAN: int = 25000
+const LAMA_CICILAN: int = 10                 # hari (total kembali Rp 250.000)
+# Perk (scripts/data/perk.gd): tawaran acak per world, dicek tiap hari jam JAM_TAWARAN.
+const JAM_TAWARAN: int = 10
+const PELUANG_TAWARAN: float = 0.45           # per hari
+const PELUANG_CAMAT: float = 0.15             # tawaran gratis dari Pak Camat (bagian dari tawaran)
+const KEPERCAYAAN_HADIAH_WARGA: float = 70.0  # warga memberi hadiah gratis kalau kepercayaan setinggi ini
+const PELUANG_HADIAH_WARGA: float = 0.25
+const JUMLAH_PILIHAN_PERK: int = 3
+# Upgrade jalan (seluruh desa): bonus kecepatan hansip & kemakmuran.
+const JALAN_LEVEL: Array[Dictionary] = [
+	{"nama": "Jalan Tanah", "biaya": 0, "balai": 1, "kec": 0.0, "makmur": 0.0},
+	{"nama": "Jalan Paving", "biaya": 200000, "balai": 2, "kec": 0.15, "makmur": 4.0},
+	{"nama": "Jalan Aspal", "biaya": 500000, "balai": 3, "kec": 0.3, "makmur": 8.0},
+]
 const HARGA_KOPI: int = 2000
 const HARGA_GORENGAN: int = 1500
 const HARI_KAS_MINUS_PROTES: int = 3
@@ -273,6 +317,17 @@ var laporan_aktif: Array[Laporan] = []
 var misi_aktif: Array[Laporan] = []        # misi Balai Desa (tugas == "misi"), tampil di tab Misi
 var biji_dunia: int = 0                    # seed peta; acak tiap start, kunci dengan argumen --seed=N
 var massa_protes: float = 0.0              # warga berkumpul di depan balai (dibulatkan ke bawah untuk tampil)
+var level_bumdes: int = 0                  # 0 = belum ada, 1..BUMDES.size()
+var kecurian_bulan: int = 0                # untuk evaluasi bulanan Dana Desa
+var hari_iuran_sukarela: int = -100
+var hari_proposal: int = -100
+var hari_hasil_proposal: int = -1          # hari jawaban proposal keluar (-1 = tidak ada proposal)
+var sisa_cicilan: int = 0                  # hari cicilan pinjaman tersisa
+var total_tertangkap: int = 0              # statistik sepanjang permainan (layar kalah)
+var total_kecurian: int = 0
+var sudah_kalah: bool = false
+var perk_aktif: Array[String] = []         # kunci Perk.DAFTAR yang dimiliki
+var level_jalan: int = 0                   # indeks JALAN_LEVEL
 var tutorial_diminta: bool = false         # diisi menu "Main Baru" kalau tutorial belum pernah selesai
 var jumlah_lampu_awal: int = 0             # lampu bawaan peta (yang lebih dari ini = dibeli pemain, disimpan)
 var _muatan: Dictionary = {}               # data simpanan yang menunggu diterapkan setelah peta dibangun
@@ -383,7 +438,8 @@ func ke_simpanan() -> Dictionary:
 			x[k] = r.get(k)
 		data_rt.append(x)
 	d["rt"] = data_rt
-	d["lampu_beli"] = _semua_lampu.slice(jumlah_lampu_awal)
+	# lampu bawaan peta (termasuk yang baru terdaftar saat wilayah meluas) dibangun ulang; simpan yang dibeli saja
+	d["lampu_beli"] = _semua_lampu.filter(func(l: Dictionary) -> bool: return l.get("beli", false))
 	return d
 
 
@@ -453,6 +509,7 @@ func terapkan_muatan(pasang_pos: Callable, pasang_lampu: Callable) -> void:
 			set(k, d[k])
 	for l: Dictionary in d.get("lampu_beli", []):
 		pasang_lampu.call(l["pos"], bool(l["surya"]))
+		_semua_lampu.back()["beli"] = true
 	for c in cctv:
 		if penempat_cctv.is_valid():
 			penempat_cctv.call(c["pos"], c["kualitas"])
@@ -539,7 +596,7 @@ func teks_tanggal() -> String:
 	var hari_bulan: int = h % HARI_PER_BULAN + 1
 	var bulan: int = (h / HARI_PER_BULAN) % BULAN_PER_TAHUN + 1
 	var tahun: int = h / (HARI_PER_BULAN * BULAN_PER_TAHUN) + 1
-	return "Hari %d · Bulan %d · Tahun %d" % [hari_bulan, bulan, tahun]
+	return tr("Hari %d · Bulan %d · Tahun %d") % [hari_bulan, bulan, tahun]
 
 
 func set_kecepatan(k: int) -> void:
@@ -552,7 +609,7 @@ func set_kecepatan(k: int) -> void:
 ## Status desa = pencapaian tertinggi (tidak turun lagi; desa yang memburuk tercermin di indeks & kepercayaan).
 func indeks_status() -> int:
 	for i in range(_status_tercapai + 1, STATUS_URUT.size()):
-		if jumlah_kk >= SYARAT_KK[i] and kepercayaan >= SYARAT_KEPERCAYAAN[i] and usaha.size() >= SYARAT_USAHA_STATUS[i]:
+		if jumlah_kk >= SYARAT_KK[i] and kepercayaan >= SYARAT_KEPERCAYAAN[i] and jumlah_usaha_bumdes() >= SYARAT_USAHA_STATUS[i]:
 			_status_tercapai = i
 		else:
 			break
@@ -569,10 +626,273 @@ func syarat_status_berikutnya() -> Array:
 	if n >= STATUS_URUT.size():
 		return []
 	return [
-		["%d KK (sekarang %d)" % [SYARAT_KK[n], jumlah_kk], jumlah_kk >= SYARAT_KK[n]],
-		["Kepercayaan %d (sekarang %d)" % [int(SYARAT_KEPERCAYAAN[n]), int(kepercayaan)], kepercayaan >= SYARAT_KEPERCAYAAN[n]],
-		["%d usaha/BUMDes (sekarang %d)" % [SYARAT_USAHA_STATUS[n], usaha.size()], usaha.size() >= SYARAT_USAHA_STATUS[n]],
+		[tr("%d KK (sekarang %d)") % [SYARAT_KK[n], jumlah_kk], jumlah_kk >= SYARAT_KK[n]],
+		[tr("Kepercayaan %d (sekarang %d)") % [int(SYARAT_KEPERCAYAAN[n]), int(kepercayaan)], kepercayaan >= SYARAT_KEPERCAYAAN[n]],
+		[tr("%d usaha/BUMDes (sekarang %d)") % [SYARAT_USAHA_STATUS[n], jumlah_usaha_bumdes()], jumlah_usaha_bumdes() >= SYARAT_USAHA_STATUS[n]],
 	]
+
+
+# ---------------------------------------------------------------- dana desa, BUMDes, galang dana
+
+# ---------------------------------------------------------------- perk
+
+## Jumlah efek perk yang dimiliki untuk satu kunci (lihat daftar kunci di perk.gd).
+func efek(kunci: String) -> float:
+	var total: float = 0.0
+	for p in perk_aktif:
+		total += float(Perk.DAFTAR.get(p, {}).get("efek", {}).get(kunci, 0.0))
+	return total
+
+
+## Pengali relatif: 1 + efek, minimal 0,1.
+func pengali(kunci: String) -> float:
+	return maxf(1.0 + efek(kunci), 0.1)
+
+
+func punya_perk(kunci: String) -> bool:
+	return perk_aktif.has(kunci)
+
+
+func harga_perk(kunci: String) -> int:
+	return Perk.HARGA_LANGKA[int(Perk.DAFTAR[kunci]["langka"])]
+
+
+## Ambil perk dari tawaran. gratis = dari Pak Camat / hadiah warga.
+func ambil_perk(kunci: String, gratis: bool) -> bool:
+	if punya_perk(kunci) or not Perk.DAFTAR.has(kunci):
+		return false
+	if not gratis:
+		var harga: int = harga_perk(kunci)
+		if anggaran_pembangunan < harga:
+			kejadian.emit(tr("Anggaran Pembangunan tidak cukup."), true)
+			return false
+		anggaran_pembangunan -= harga
+	perk_aktif.append(kunci)
+	kejadian.emit(tr("Perk baru: %s! %s") % [tr(Perk.DAFTAR[kunci]["nama"]), tr(Perk.DAFTAR[kunci]["teks"])], false)
+	uang_berubah.emit()
+	perk_berubah.emit()
+	hansip_berubah.emit()
+	return true
+
+
+## Tiap hari jam JAM_TAWARAN: undian tawaran perk. Acak tapi tetap per world+hari (seed), jadi tiap world beda.
+func _cek_tawaran_perk() -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = hash([biji_dunia, hari, "perk"])
+	if rng.randf() >= PELUANG_TAWARAN:
+		return
+	var tersedia: Array[String] = []
+	for k: String in Perk.DAFTAR:
+		if not punya_perk(k):
+			tersedia.append(k)
+	if tersedia.is_empty():
+		return
+	var pilihan: Array[String] = []
+	while pilihan.size() < mini(JUMLAH_PILIHAN_PERK, tersedia.size()):
+		var total: float = 0.0
+		for k in tersedia:
+			total += Perk.BOBOT_LANGKA[int(Perk.DAFTAR[k]["langka"])]
+		var undi: float = rng.randf() * total
+		for k in tersedia:
+			undi -= Perk.BOBOT_LANGKA[int(Perk.DAFTAR[k]["langka"])]
+			if undi <= 0.0:
+				pilihan.append(k)
+				tersedia.erase(k)
+				break
+	var t: Dictionary = {"perk": pilihan, "gratis": false, "sumber": "pedagang",
+		"judul": tr("Pedagang Keliling Mampir!"), "teks": tr("\"Barang bagus, Pak Kades! Khusus hari ini.\" Pilih satu (bayar pakai Anggaran Pembangunan).")}
+	var r: float = rng.randf()
+	if r < PELUANG_CAMAT:
+		t.merge({"gratis": true, "sumber": "camat", "judul": tr("Kunjungan Pak Camat"),
+			"teks": tr("Pak Camat terkesan dengan desamu. Pilih satu hadiah, gratis!")}, true)
+	elif kepercayaan >= KEPERCAYAAN_HADIAH_WARGA and r < PELUANG_CAMAT + PELUANG_HADIAH_WARGA:
+		t.merge({"gratis": true, "sumber": "warga", "judul": tr("Hadiah dari Warga"),
+			"teks": tr("Warga patungan buat hansip karena kampung aman. Pilih satu, gratis!")}, true)
+	tawaran_perk.emit(t)
+
+
+# ---------------------------------------------------------------- jalan
+
+func _pengali_jalan() -> float:
+	return (1.0 + float(JALAN_LEVEL[level_jalan]["kec"])) * pengali("kec_hansip")
+
+
+func upgrade_jalan() -> bool:
+	if level_jalan + 1 >= JALAN_LEVEL.size():
+		return false
+	var n: Dictionary = JALAN_LEVEL[level_jalan + 1]
+	if level_balai < int(n["balai"]):
+		kejadian.emit(tr("%s butuh Balai Desa Lv%d.") % [tr(n["nama"]), int(n["balai"])], true)
+		return false
+	if anggaran_pembangunan < biaya(int(n["biaya"])):
+		kejadian.emit(tr("Anggaran Pembangunan tidak cukup."), true)
+		return false
+	anggaran_pembangunan -= biaya(int(n["biaya"]))
+	level_jalan += 1
+	kejadian.emit(tr("Seluruh jalan desa jadi %s! Hansip lebih cepat, warga lebih makmur.") % tr(n["nama"]), false)
+	uang_berubah.emit()
+	bangunan_berubah.emit()
+	return true
+
+
+## Kondisi kalah: game berhenti, HUD menampilkan layar Game Over.
+func kalah(alasan: String) -> void:
+	if sudah_kalah:
+		return
+	sudah_kalah = true
+	set_kecepatan(0)
+	game_over.emit(alasan)
+
+
+# ---------------------------------------------------------------- cheat (konsol uji, tombol `)
+
+func cheat_naik_balai() -> void:
+	if level_balai >= BALAI_LEVEL_MAKS:
+		kejadian.emit(tr("Balai sudah level maksimal."), false)
+		return
+	level_balai += 1   # gratis, tanpa syarat
+	kejadian.emit(tr("[Cheat] Balai Desa naik ke Lv%d.") % level_balai, false)
+	uang_berubah.emit()
+	bangunan_berubah.emit()
+	hansip_berubah.emit()
+	wilayah_meluas.emit()
+
+
+func cheat_uang(kas: int, anggaran: int) -> void:
+	kas_operasional += kas
+	anggaran_pembangunan += anggaran
+	uang_berubah.emit()
+
+
+func cheat_kepercayaan(n: float) -> void:
+	kepercayaan = clampf(kepercayaan + n, 0.0, 100.0)
+	uang_berubah.emit()
+	if kepercayaan <= 0.0:
+		kalah(tr("Kepercayaan warga habis. Warga sepakat memberhentikan Pak Kades."))
+
+
+func jumlah_usaha_bumdes() -> int:
+	return usaha.size() + (1 if level_bumdes > 0 else 0)
+
+
+func skor_evaluasi() -> float:
+	var skor: float = 0.4 * indeks_keamanan() + 0.4 * kepercayaan + 0.2 * indeks_kemakmuran()
+	skor -= minf(PENALTI_EVALUASI_KECURIAN * float(kecurian_bulan), PENALTI_EVALUASI_MAKS)
+	return clampf(skor, 0.0, 100.0)
+
+
+## [huruf, pengali] dari skor evaluasi saat ini.
+func nilai_evaluasi() -> Array:
+	var skor: float = skor_evaluasi()
+	for n: Array in NILAI_EVALUASI:
+		if skor >= float(n[0]):
+			return [n[1], n[2]]
+	return ["E", 0.6]
+
+
+func perkiraan_dana_desa() -> int:
+	return int(float(DANA_DESA_DASAR) * float(nilai_evaluasi()[1]) * pengali("dana_desa"))
+
+
+func hasil_bumdes() -> int:
+	if level_bumdes <= 0:
+		return 0
+	return int(float(BUMDES[level_bumdes - 1]["hasil"]) * (0.5 + kepercayaan / 100.0) * pengali("bumdes"))
+
+
+func bangun_bumdes() -> bool:
+	if level_bumdes >= BUMDES.size():
+		return false
+	var b: Dictionary = BUMDES[level_bumdes]
+	if level_balai < int(b["balai"]):
+		kejadian.emit(tr("%s butuh Balai Desa Lv%d.") % [tr(b["nama"]), int(b["balai"])], true)
+		return false
+	if anggaran_pembangunan < biaya(int(b["biaya"])):
+		kejadian.emit(tr("Anggaran Pembangunan tidak cukup."), true)
+		return false
+	anggaran_pembangunan -= biaya(int(b["biaya"]))
+	level_bumdes += 1
+	kejadian.emit(tr("BUMDes berkembang: %s dibuka! Pendapatan harian bertambah.") % tr(b["nama"]), false)
+	uang_berubah.emit()
+	bangunan_berubah.emit()
+	return true
+
+
+func sisa_jeda_iuran() -> int:
+	return maxi(hari_iuran_sukarela + JEDA_IURAN_SUKARELA - hari, 0)
+
+
+func sisa_jeda_proposal() -> int:
+	return maxi(hari_proposal + JEDA_PROPOSAL - hari, 0)
+
+
+func hasil_iuran_sukarela() -> int:
+	return int(float(jumlah_kk * IURAN_SUKARELA_PER_KK) * (0.5 + kepercayaan / 100.0))
+
+
+func iuran_sukarela() -> bool:
+	if sisa_jeda_iuran() > 0:
+		return false
+	var dapat: int = hasil_iuran_sukarela()
+	hari_iuran_sukarela = hari
+	kas_operasional += dapat
+	kepercayaan = clampf(kepercayaan + KEPERCAYAAN_IURAN_SUKARELA, 0.0, 100.0)
+	kejadian.emit(tr("Iuran sukarela terkumpul %s. Beberapa warga menggerutu (kepercayaan %d).") % [_rp(dapat), int(KEPERCAYAAN_IURAN_SUKARELA)], false)
+	uang_berubah.emit()
+	return true
+
+
+func peluang_proposal() -> float:
+	return clampf(0.15 + 0.005 * kepercayaan + 0.004 * indeks_keamanan() + efek("proposal"), 0.1, 0.95)
+
+
+func ajukan_proposal() -> bool:
+	if sisa_jeda_proposal() > 0 or hari_hasil_proposal >= 0:
+		return false
+	hari_proposal = hari
+	hari_hasil_proposal = hari + TUNGGU_PROPOSAL
+	kejadian.emit(tr("Proposal bantuan dikirim ke Kabupaten. Jawaban datang dalam %d hari.") % TUNGGU_PROPOSAL, false)
+	uang_berubah.emit()
+	return true
+
+
+func pinjam_bank() -> bool:
+	if sisa_cicilan > 0:
+		return false
+	kas_operasional += PINJAMAN
+	sisa_cicilan = LAMA_CICILAN
+	kejadian.emit(tr("Pinjaman %s cair! Cicilan %s per hari selama %d hari.") % [_rp(PINJAMAN), _rp(CICILAN), LAMA_CICILAN], false)
+	uang_berubah.emit()
+	return true
+
+
+## Dipanggil tiap 05:00: BUMDes, cicilan, jawaban proposal, evaluasi bulanan + Dana Desa.
+func _keuangan_harian(catatan: Array[String]) -> Dictionary:
+	var hasil: Dictionary = {"bumdes": hasil_bumdes(), "dana_desa": 0, "nilai": ""}
+	kas_operasional += int(hasil["bumdes"])
+	if efek("percaya_harian") > 0.0:
+		kepercayaan = clampf(kepercayaan + efek("percaya_harian"), 0.0, 100.0)
+	if sisa_cicilan > 0:
+		kas_operasional -= CICILAN
+		sisa_cicilan -= 1
+		catatan.append(tr("Cicilan bank %s dibayar (sisa %d hari).") % [_rp(CICILAN), sisa_cicilan])
+	if hari_hasil_proposal >= 0 and hari >= hari_hasil_proposal:
+		hari_hasil_proposal = -1
+		if randf() < peluang_proposal():
+			var dapat: int = int(snappedf(randf_range(PROPOSAL_MIN, PROPOSAL_MAKS), 10000.0))
+			anggaran_pembangunan += dapat
+			catatan.append(tr("Proposal DISETUJUI! Bantuan Kabupaten %s masuk ke Anggaran Pembangunan.") % _rp(dapat))
+		else:
+			catatan.append(tr("Proposal ditolak Kabupaten. Tingkatkan keamanan & kepercayaan, coba lagi bulan depan."))
+	kecurian_bulan += int(_malam["kecurian"])
+	if (hari - 1) % HARI_PER_BULAN == 0 and hari > 1:
+		var nilai: Array = nilai_evaluasi()
+		hasil["dana_desa"] = perkiraan_dana_desa()
+		hasil["nilai"] = nilai[0]
+		anggaran_pembangunan += int(hasil["dana_desa"])
+		catatan.append(tr("Evaluasi bulanan: nilai %s (Dana Desa ×%.2f).") % [nilai[0], float(nilai[1])])
+		kecurian_bulan = 0
+	return hasil
 
 
 func indeks_keamanan() -> float:
@@ -588,6 +908,7 @@ func indeks_keamanan() -> float:
 func indeks_kemakmuran() -> float:
 	var nilai: float = 0.45 * kepercayaan + 0.25 * minf(float(jumlah_kk) / 10.0, 100.0)
 	nilai += minf(5.0 * float(usaha.size()), 30.0) + minf(0.5 * float(jumlah_lampu()), 10.0) + 2.0 * float(jumlah_pos())
+	nilai += float(JALAN_LEVEL[level_jalan]["makmur"])
 	for u in usaha:
 		if u["nama"] == "Laundry":
 			nilai += 2.0
@@ -669,7 +990,7 @@ func bar_rata() -> float:
 
 
 func peluang_maling(r: RT) -> float:
-	return 0.05 + 0.009 * r.bar
+	return (0.05 + 0.009 * r.bar) * pengali("maling")
 
 
 ## Pengali peluang per RT: total maling sedesa tidak berlipat saat RT dibagi, tapi naik dengan jumlah KK.
@@ -689,7 +1010,7 @@ func laju_bar(r: RT) -> float:
 	for u in usaha:
 		if u["rt"] == i:
 			laju += BAR_PER_USAHA + (BAR_WARUNG_KOPI if u["nama"] == "Warung Kopi" else 0.0)
-	return maxf(laju, 0.5)
+	return maxf(laju * pengali("bar"), 0.5)
 
 
 func _rt_terkunci(r: RT) -> bool:
@@ -709,7 +1030,7 @@ func jumlah_jaga_pos(r_index: int, kecuali: Hansip = null) -> int:
 
 
 func iuran_harian() -> int:
-	return int(float(jumlah_kk * IURAN_PER_KK) * kepercayaan / 100.0)
+	return int(float(jumlah_kk * IURAN_PER_KK) * kepercayaan / 100.0 * pengali("iuran"))
 
 
 func biaya_harian() -> Dictionary:
@@ -720,7 +1041,7 @@ func biaya_harian() -> Dictionary:
 	for c in cctv:
 		rawat += int(KUALITAS_CCTV[c["kualitas"]]["rawat"])
 	return {
-		"gaji": hansip.size() * GAJI_HANSIP_PER_HARI,
+		"gaji": int(float(hansip.size() * GAJI_HANSIP_PER_HARI) * pengali("gaji")),
 		"listrik": jumlah_lampu_listrik() * LISTRIK_PER_LAMPU,
 		"perawatan": rawat,
 	}
@@ -812,7 +1133,7 @@ func beli_supply(jenis: String, jumlah: int) -> bool:
 		harga_satuan = harga_gorengan()
 	elif jenis == "minyak":
 		harga_satuan = HARGA_MINYAK
-	var harga: int = harga_satuan * jumlah
+	var harga: int = int(float(harga_satuan * jumlah) * pengali("harga_supply"))
 	if kas_operasional < harga:
 		kejadian.emit(tr("Kas Operasional tidak cukup."), true)
 		return false
@@ -889,8 +1210,8 @@ func syarat_upgrade_balai() -> Array:
 	var target: int = level_balai + 1
 	var status_perlu: String = BALAI_SYARAT_STATUS[target]
 	return [
-		["Anggaran Pembangunan %s" % _rp(biaya(BALAI_BIAYA[target])), anggaran_pembangunan >= biaya(BALAI_BIAYA[target])],
-		["Status desa minimal %s (sekarang %s)" % [status_perlu, status_desa()], STATUS_URUT.find(status_desa()) >= STATUS_URUT.find(status_perlu)],
+		[tr("Anggaran Pembangunan %s") % _rp(biaya(BALAI_BIAYA[target])), anggaran_pembangunan >= biaya(BALAI_BIAYA[target])],
+		[tr("Status desa minimal %s (sekarang %s)") % [tr(status_perlu), tr(status_desa())], STATUS_URUT.find(status_desa()) >= STATUS_URUT.find(status_perlu)],
 	]
 
 
@@ -908,7 +1229,14 @@ func upgrade_balai() -> bool:
 	uang_berubah.emit()
 	bangunan_berubah.emit()
 	hansip_berubah.emit()
+	if wilayah_terbuka(level_balai) != wilayah_terbuka(level_balai - 1):
+		wilayah_meluas.emit()
 	return true
+
+
+func wilayah_terbuka(level: int = -1) -> Rect2:
+	var lv: int = level_balai if level < 0 else level
+	return WILAYAH_TERBUKA[clampi(lv, 0, WILAYAH_TERBUKA.size() - 1)]
 
 
 func bangun_pos(i: int) -> bool:
@@ -963,8 +1291,10 @@ func pasang_lampu(i: int, surya: bool = false) -> bool:
 	if penempat_lampu.is_valid() and not penempat_lampu.call(i, surya):
 		kejadian.emit(tr("Tidak ada tempat untuk lampu baru di %s.") % rt[i].nama(), true)
 		return false
+	if penempat_lampu.is_valid() and not _semua_lampu.is_empty():
+		_semua_lampu.back()["beli"] = true   # lampu yang baru dipasang peta; ditandai agar ikut tersimpan
 	anggaran_pembangunan -= harga
-	kejadian.emit(tr("Lampu %s baru menyala di %s.") % ["surya" if surya else "jalan", rt[i].nama()], false)
+	kejadian.emit((tr("Lampu surya baru menyala di %s.") if surya else tr("Lampu jalan baru menyala di %s.")) % rt[i].nama(), false)
 	uang_berubah.emit()
 	bangunan_berubah.emit()
 	return true
@@ -976,9 +1306,14 @@ func _tiap_setengah_jam(m: int) -> void:
 	var j: int = m / 60
 	var awal_jam: bool = m % 60 == 0
 	_cek_misi(j)
+	if kepercayaan <= 0.0:
+		kalah(tr("Kepercayaan warga habis. Warga sepakat memberhentikan Pak Kades."))
+		return
 	if awal_jam:
 		_jam_massa()
 		_cek_kentongan(j)
+		if j == JAM_TAWARAN:
+			_cek_tawaran_perk()
 	if awal_jam and j == JAM_CEK_PADAM:
 		_jadwalkan_padam()
 	if awal_jam and j == JAM_MALAM_MULAI:
@@ -996,7 +1331,7 @@ func _tiap_setengah_jam(m: int) -> void:
 		_tutup_hari()
 		return
 	if is_malam_jam(j):
-		if randf() < PELUANG_ALARM_PALSU:
+		if randf() < PELUANG_ALARM_PALSU * pengali("alarm_palsu"):
 			_buat_alarm_palsu()
 		for i in rt.size():
 			_cek_maling(i)
@@ -1018,7 +1353,7 @@ func _jam_ronda() -> void:
 		if h.tumbang and not sudah_tumbang:
 			kejadian.emit(tr("%s tumbang kelelahan, pulang tidur.") % h.nama, true)
 		elif h.ketiduran:
-			kejadian.emit(tr("%s ketiduran saat %s.") % [h.nama, Hansip.NAMA_TUGAS[h.tugas].to_lower()], true)
+			kejadian.emit(tr("%s ketiduran saat %s.") % [h.nama, tr(Hansip.NAMA_TUGAS[h.tugas]).to_lower()], true)
 	hansip_berubah.emit()
 
 
@@ -1052,7 +1387,7 @@ func _cek_maling(i: int) -> void:
 		return
 	if terekam == 1:
 		_malam["rekaman"] += 1
-	var tunda: float = randf_range(LAPOR_WARGA_MIN, LAPOR_WARGA_MAKS) * (FAKTOR_LAPOR_LOBI if _ada_sifat("Jago Lobi Warga") else 1.0)
+	var tunda: float = randf_range(LAPOR_WARGA_MIN, LAPOR_WARGA_MAKS) * pengali("lapor_cepat") * (FAKTOR_LAPOR_LOBI if _ada_sifat("Jago Lobi Warga") else 1.0)
 	if punya_usaha("Konter Pulsa"):
 		tunda *= FAKTOR_KONTER_PULSA
 	var mau_lapor: bool = randf() < 0.3 + kepercayaan / 100.0 * 0.6
@@ -1148,12 +1483,12 @@ func _buat_laporan(jenis: String, rumah: Dictionary, sisa: float, sumber: Lapora
 	l.sumber = sumber
 	l.palsu = palsu
 	if sumber == Laporan.Sumber.WARGA:
-		l.radius_perkiraan = RADIUS_PERKIRAAN
-		l.lokasi_tampil = l.lokasi + Vector2.from_angle(randf() * TAU) * randf_range(0.0, RADIUS_PERKIRAAN * 0.7)
+		l.radius_perkiraan = RADIUS_PERKIRAAN * pengali("radius")
+		l.lokasi_tampil = l.lokasi + Vector2.from_angle(randf() * TAU) * randf_range(0.0, l.radius_perkiraan * 0.7)
 	else:
 		l.lokasi_tampil = l.lokasi
 	laporan_aktif.append(l)
-	kejadian.emit(tr("%s: %s di %s (%d mnt sebelum kabur)") % [l.teks_sumber(), jenis, l.nama_tempat, int(sisa)], true)
+	kejadian.emit(tr("%s: %s di %s (%d mnt sebelum kabur)") % [l.teks_sumber(), tr(jenis), l.nama_tempat, int(sisa)], true)
 	laporan_baru.emit(l)
 	laporan_berubah.emit()
 	return l
@@ -1207,8 +1542,8 @@ func _maju(h: Hansip, jarak: float) -> bool:
 func kecepatan_hansip(h: Hansip) -> float:
 	var k: int = h.kendaraan if h.kendaraan >= 0 else _kendaraan_bebas_terbaik()
 	if k < 0:
-		return KEC_HANSIP
-	return KEC_HANSIP * (1.0 + float(JENIS_KENDARAAN[kendaraan[k]["jenis"]]["bonus"]))
+		return KEC_HANSIP * _pengali_jalan()
+	return KEC_HANSIP * (1.0 + float(JENIS_KENDARAAN[kendaraan[k]["jenis"]]["bonus"])) * _pengali_jalan()
 
 
 func _kendaraan_bebas_terbaik() -> int:
@@ -1228,12 +1563,12 @@ func nama_kendaraan(h: Hansip) -> String:
 func waktu_kerja(l: Laporan, jumlah_hansip: int = 0) -> float:
 	if l.adalah_misi():
 		var n: int = jumlah_hansip if jumlah_hansip > 0 else maxi(l.dikirim.size(), 1)
-		return float(l.data_misi().get("kerja", 0.0)) / float(n)
+		return float(l.data_misi().get("kerja", 0.0)) / float(n) * pengali("misi_kerja")
 	if l.tugas == "genset":
 		return LAMA_NYALAKAN_GENSET
 	if l.teplok():
 		return LAMA_PASANG_TEPLOK
-	return 0.0 if l.pasti() else LAMA_SISIR
+	return 0.0 if l.pasti() else LAMA_SISIR * pengali("sisir")
 
 
 func peluang_berhasil(l: Laporan, daftar: Array[Hansip]) -> float:
@@ -1251,7 +1586,7 @@ func peluang_berhasil(l: Laporan, daftar: Array[Hansip]) -> float:
 	var p: float = 1.0 - gagal
 	if not l.pasti():
 		p -= PENALTI_PERKIRAAN
-	return clampf(p, 0.02, 0.95)
+	return clampf(p + efek("tangkap"), 0.02, 0.95)
 
 
 func saran(l: Laporan) -> Hansip:
@@ -1286,7 +1621,7 @@ func kirim(l: Laporan, daftar: Array[Hansip]) -> void:
 	l.status = Laporan.Status.MENUJU
 	var nama: PackedStringArray = PackedStringArray()
 	for h in l.dikirim:
-		nama.append(h.nama + (" (%s)" % nama_kendaraan(h) if h.kendaraan >= 0 else ""))
+		nama.append(h.nama + (" (%s)" % tr(nama_kendaraan(h)) if h.kendaraan >= 0 else ""))
 	kejadian.emit(tr("%s berangkat ke %s.") % [", ".join(nama), l.nama_tempat], false)
 	laporan_dikirim.emit(l)
 	laporan_berubah.emit()
@@ -1298,7 +1633,7 @@ func abaikan(l: Laporan) -> void:
 		return
 	if l.adalah_misi():
 		misi_aktif.erase(l)
-		kejadian.emit(tr("Misi %s (%s) diabaikan.") % [l.jenis, l.nama_tempat], false)
+		kejadian.emit(tr("Misi %s (%s) diabaikan.") % [tr(l.jenis), l.nama_tempat], false)
 		laporan_berubah.emit()
 		return
 	laporan_aktif.erase(l)
@@ -1401,21 +1736,23 @@ func _tutup_laporan(l: Laporan, berhasil: bool, teks: String, diam: bool = false
 		h.kendaraan = -1
 		h.rute.clear()
 		if berhasil:
-			h.tambah_xp(1)
+			h.tambah_xp(1 + int(efek("xp")))
 	if nyata and berhasil:
 		_malam["tertangkap"] += 1
+		total_tertangkap += 1
 		kepercayaan = clampf(kepercayaan + KEPERCAYAAN_TANGKAP, 0.0, 100.0)
 		kas_operasional += HADIAH_TANGKAP
 		uang_berubah.emit()
 	elif nyata:
 		_kecurian(l.rt)
 	if not diam:
-		var judul: String = l.jenis if nyata or l.teplok() else "Laporan warga"
+		var judul: String = tr(l.jenis) if nyata or l.teplok() else tr("Laporan warga")
 		kejadian.emit(tr("%s (%s): %s") % [judul, l.nama_tempat, teks], nyata and not berhasil)
 		laporan_ditutup.emit(l, berhasil)
 
 
 func _kecurian(rt_index: int) -> void:
+	total_kecurian += 1
 	_malam["kecurian"] += 1
 	kepercayaan = clampf(kepercayaan + KEPERCAYAAN_KECURIAN, 0.0, 100.0)
 	for h in hansip:
@@ -1489,7 +1826,7 @@ func buat_misi(kunci: String) -> Laporan:
 	l.sisa_menit = data["batas"]
 	l.sumber = Laporan.Sumber.WARGA
 	misi_aktif.append(l)
-	kejadian.emit(tr("Misi dari Balai Desa: %s di %s.") % [l.jenis, l.nama_tempat], false)
+	kejadian.emit(tr("Misi dari Balai Desa: %s di %s.") % [tr(l.jenis), l.nama_tempat], false)
 	misi_baru.emit(l)
 	laporan_berubah.emit()
 	return l
@@ -1548,7 +1885,7 @@ func _selesaikan_misi(l: Laporan) -> void:
 func _tutup_misi(l: Laporan, berhasil: bool, teks: String) -> void:
 	var data: Dictionary = l.data_misi()
 	if not berhasil and l.misi == "kebakaran":
-		teks = "Api tak terkendali, rumah warga ludes terbakar!"
+		teks = tr("Api tak terkendali, rumah warga ludes terbakar!")
 	l.hasil = teks
 	l.status = Laporan.Status.SELESAI if berhasil else Laporan.Status.GAGAL
 	misi_aktif.erase(l)
@@ -1557,21 +1894,21 @@ func _tutup_misi(l: Laporan, berhasil: bool, teks: String) -> void:
 		if berhasil:
 			h.kelelahan = clampf(h.kelelahan + float(data.get("lelah", 0.0)), 0.0, Hansip.BATAS_TUMBANG)
 			h.tambah_stres(float(data.get("stres", 0.0)))
-			h.tambah_xp(1)
+			h.tambah_xp(1 + int(efek("xp")))
 		if h.kendaraan >= 0 and h.kendaraan < kendaraan.size():
 			kendaraan[h.kendaraan]["dipakai"] = false
 		h.kendaraan = -1
 		h.rute.clear()
 	if berhasil:
 		kepercayaan = clampf(kepercayaan + float(data.get("percaya", 0.0)), 0.0, 100.0)
-		kas_operasional += int(data.get("kas", 0))
+		kas_operasional += int(float(data.get("kas", 0)) * pengali("misi_hadiah"))
 	else:
 		kepercayaan = clampf(kepercayaan + float(data.get("gagal", KEPERCAYAAN_MISI_GAGAL)), 0.0, 100.0)
 	uang_berubah.emit()
 	var hadiah: String = ""
 	if berhasil and int(data.get("kas", 0)) > 0:
 		hadiah = " (+%s)" % _rp(int(data["kas"]))
-	kejadian.emit(tr("Misi %s (%s): %s%s") % [l.jenis, l.nama_tempat, teks, hadiah], not berhasil)
+	kejadian.emit(tr("Misi %s (%s): %s%s") % [tr(l.jenis), l.nama_tempat, teks, hadiah], not berhasil)
 	laporan_ditutup.emit(l, berhasil)
 	var lama: int = jumlah_massa()
 	_ubah_massa(-MASSA_BUBAR_SUKSES if berhasil else float(data.get("massa", 1)))
@@ -1611,7 +1948,7 @@ func _jam_massa() -> void:
 	if n > 0:
 		kepercayaan = clampf(kepercayaan + KEPERCAYAAN_PER_MASSA_JAM * float(n), 0.0, 100.0)
 		uang_berubah.emit()
-	_ubah_massa(-MASSA_REDA_PER_JAM)
+	_ubah_massa(-MASSA_REDA_PER_JAM * pengali("massa_reda"))
 	if n > 0 and jumlah_massa() == 0:
 		kejadian.emit(tr("Warga yang protes di depan Balai Desa sudah bubar."), false)
 
@@ -1620,7 +1957,7 @@ func _jam_massa() -> void:
 
 func _jadwalkan_padam() -> void:
 	_jam_padam = -1
-	if hari - _hari_padam_terakhir < JEDA_PADAM_HARI or randf() >= PELUANG_PADAM:
+	if hari - _hari_padam_terakhir < JEDA_PADAM_HARI or randf() >= PELUANG_PADAM * pengali("padam"):
 		return
 	_jam_padam = JAM_PADAM_PILIHAN.pick_random()
 	_durasi_padam = randf_range(PADAM_MIN, PADAM_MAKS)
@@ -1662,7 +1999,7 @@ func _buat_tugas_padam(tugas: String, jenis: String, rt_index: int) -> void:
 	l.rt = maxi(rt_index, 0)
 	l.lokasi = rt[rt_index].pusat() if rt_index >= 0 else rt[0].posisi_pos
 	l.lokasi_tampil = l.lokasi
-	l.nama_tempat = rt[rt_index].nama() if rt_index >= 0 else "Posko Induk"
+	l.nama_tempat = rt[rt_index].nama() if rt_index >= 0 else tr("Posko Induk")
 	l.sisa_menit = sisa_padam
 	laporan_aktif.append(l)
 	laporan_baru.emit(l)
@@ -1695,7 +2032,7 @@ func _daftar_rt_berdaya() -> String:
 	for r in rt:
 		if r.berdaya:
 			nama.append(r.nama())
-	return ", ".join(nama) if not nama.is_empty() else "belum ada (daya kurang)"
+	return ", ".join(nama) if not nama.is_empty() else tr("belum ada (daya kurang)")
 
 
 func _listrik_pulih() -> void:
@@ -1757,10 +2094,8 @@ func _tutup_hari() -> void:
 			catatan.append(tr("Kas minus %d hari, warga protes. Kepercayaan %d.") % [hari_kas_minus, int(KEPERCAYAAN_KAS_MINUS)])
 	else:
 		hari_kas_minus = 0
-	var dana_desa: int = 0
-	if (hari - 1) % HARI_PER_BULAN == 0 and hari > 1:
-		dana_desa = DANA_DESA_DASAR
-		anggaran_pembangunan += dana_desa
+	var keu: Dictionary = _keuangan_harian(catatan)
+	var dana_desa: int = int(keu["dana_desa"])
 	if hari % HARI_GANTI_CALON == 0:
 		_ganti_calon()
 		catatan.append(tr("Ada calon hansip baru yang melamar (menu Hansip)."))
@@ -1782,7 +2117,8 @@ func _tutup_hari() -> void:
 		"datang": _malam["datang"], "tertangkap": _malam["tertangkap"], "kecurian": _malam["kecurian"],
 		"tanpa_laporan": _malam["tanpa_laporan"], "palsu": _malam["palsu"], "padam": _malam["padam"],
 		"iuran": iuran, "retribusi": retribusi, "gaji": biaya["gaji"], "listrik": biaya["listrik"], "perawatan": biaya["perawatan"],
-		"dana_desa": dana_desa, "kas": kas_operasional, "kepercayaan": kepercayaan, "catatan": catatan,
+		"dana_desa": dana_desa, "nilai_evaluasi": keu["nilai"], "bumdes": keu["bumdes"],
+		"kas": kas_operasional, "kepercayaan": kepercayaan, "catatan": catatan,
 		"bar_rt": ", ".join(bar_rt),
 	}
 	uang_berubah.emit()
@@ -1814,9 +2150,9 @@ func _proses_usaha(catatan: Array[String]) -> void:
 			u["kepuasan"] = float(u["kepuasan"]) - KEPUASAN_TURUN
 			if float(u["kepuasan"]) <= 0.0:
 				usaha.erase(u)
-				catatan.append(tr("%s tutup/pindah karena desa kurang aman atau sepi.") % u["nama"])
+				catatan.append(tr("%s tutup/pindah karena desa kurang aman atau sepi.") % tr(u["nama"]))
 			elif float(u["kepuasan"]) < 30.0:
-				catatan.append(tr("%s gelisah (kepuasan %d). Naikkan keamanan & kemakmuran.") % [u["nama"], int(u["kepuasan"])])
+				catatan.append(tr("%s gelisah (kepuasan %d). Naikkan keamanan & kemakmuran.") % [tr(u["nama"]), int(u["kepuasan"])])
 	warga_berubah.emit()
 
 
@@ -1841,7 +2177,7 @@ func _proses_pengajuan(catatan: Array[String]) -> void:
 		if not pilihan.is_empty():
 			var nama_usaha: String = pilihan.pick_random()
 			pengajuan_usaha.append({"nama": nama_usaha, "tingkat": JENIS_USAHA[nama_usaha]["tingkat"], "sampai": hari + HARI_PENGAJUAN_BERLAKU})
-			catatan.append(tr("Warga mengajukan izin %s (menu Warga).") % nama_usaha)
+			catatan.append(tr("Warga mengajukan izin %s (menu Warga).") % tr(nama_usaha))
 	warga_berubah.emit()
 
 
@@ -1870,7 +2206,7 @@ func setujui_usaha(p: Dictionary) -> void:
 	var rumah: Dictionary = lokasi_rumah.pick_random()
 	_id_usaha += 1
 	usaha.append({"id": _id_usaha, "nama": p["nama"], "tingkat": p["tingkat"], "rt": rt_di(rumah["pos"]), "pos": rumah["pos"], "kepuasan": KEPUASAN_AWAL})
-	kejadian.emit(tr("%s buka di %s! Retribusi %s/hari.") % [p["nama"], nama_tempat(rumah), _rp(int(JENIS_USAHA[p["nama"]]["retribusi"]))], false)
+	kejadian.emit(tr("%s buka di %s! Retribusi %s/hari.") % [tr(p["nama"]), nama_tempat(rumah), _rp(int(JENIS_USAHA[p["nama"]]["retribusi"]))], false)
 	warga_berubah.emit()
 	bangunan_berubah.emit()
 
@@ -1880,8 +2216,8 @@ func _cek_status(catatan: Array[String]) -> void:
 	var jumlah: int = JUMLAH_RT_STATUS[indeks_status()]
 	if jumlah > rt.size():
 		_bagi_rt(jumlah)
-		catatan.append(tr("Desa naik status jadi %s! Wilayah dibagi menjadi %d RT.") % [status_desa(), jumlah])
-		kejadian.emit(tr("Desa naik status: %s!") % status_desa(), false)
+		catatan.append(tr("Desa naik status jadi %s! Wilayah dibagi menjadi %d RT.") % [tr(status_desa()), jumlah])
+		kejadian.emit(tr("Desa naik status: %s!") % tr(status_desa()), false)
 
 
 func _bagi_rt(jumlah: int) -> void:
@@ -1943,7 +2279,7 @@ func beli_cctv(kualitas: String, rt_index: int) -> bool:
 	cctv.append({"kualitas": kualitas, "pos": pos})
 	if penempat_cctv.is_valid():
 		penempat_cctv.call(pos, kualitas)
-	kejadian.emit(tr("CCTV %s dipasang di titik buta %s.") % [kualitas, rt[rt_index].nama()], false)
+	kejadian.emit(tr("CCTV %s dipasang di titik buta %s.") % [tr(kualitas), rt[rt_index].nama()], false)
 	uang_berubah.emit()
 	bangunan_berubah.emit()
 	return true
@@ -2000,7 +2336,7 @@ func beli_kendaraan(jenis: String) -> bool:
 		return false
 	anggaran_pembangunan -= int(k["harga"])
 	kendaraan.append({"jenis": jenis, "dipakai": false})
-	kejadian.emit(tr("%s baru siap dipakai dispatch.") % jenis, false)
+	kejadian.emit(tr("%s baru siap dipakai dispatch.") % tr(jenis), false)
 	uang_berubah.emit()
 	bangunan_berubah.emit()
 	return true
@@ -2017,7 +2353,7 @@ func beli_genset(jenis: String) -> bool:
 		return false
 	anggaran_pembangunan -= harga
 	genset.append({"jenis": jenis, "nyala": false})
-	kejadian.emit(tr("%s terpasang (%d titik daya).") % [jenis, int(g["titik"])], false)
+	kejadian.emit(tr("%s terpasang (%d titik daya).") % [tr(jenis), int(g["titik"])], false)
 	uang_berubah.emit()
 	bangunan_berubah.emit()
 	return true
@@ -2035,7 +2371,7 @@ func healing(h: Hansip, jenis: String) -> bool:
 	h.healing(jenis)
 	if jenis == "mancing" and punya_usaha("Pemancingan"):
 		h.stres = maxf(h.stres - (stres_lama - h.stres) * (BONUS_PEMANCINGAN - 1.0), 0.0)
-	kejadian.emit(tr("%s: %s, stres %d → %d.") % [h.nama, d["nama"], int(stres_lama), int(h.stres)], false)
+	kejadian.emit(tr("%s: %s, stres %d → %d.") % [h.nama, tr(d["nama"]), int(stres_lama), int(h.stres)], false)
 	uang_berubah.emit()
 	hansip_berubah.emit()
 	return true

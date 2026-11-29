@@ -1,0 +1,84 @@
+keys,en
+Tampilan,Display
+Layar penuh,Fullscreen
+VSync,VSync
+Tanpa batas,Unlimited
+Batas FPS,FPS limit
+Tampilkan FPS,Show FPS
+Ukuran tampilan,UI size
+Guncangan layar,Screen shake
+Suara,Sound
+Volume utama,Master volume
+Musik,Music
+Efek suara,Sound effects
+Bisu saat jendela tidak aktif,Mute when window is inactive
+Gameplay,Gameplay
+Kecepatan kamera,Camera speed
+Geser kamera di tepi layar,Edge scrolling
+Jeda otomatis saat laporan masuk (1x),Auto-pause on new report (1x)
+Notifikasi misi Balai Desa,Village Hall mission notifications
+Tampilkan tutorial lagi saat Main Baru,Show the tutorial again on New Game
+Bahasa,Language
+Wilayah desa meluas! %d rumah baru harus dijaga.,The village grew! %d new houses need guarding.
+Terbuka di Balai Lv%d,Unlocks at Village Hall Lv%d
+Wilayah terkunci,Locked area
+Kecepatan %s,Speed %s
+Laporan Warga,Residents' Reports
+"Belum ada laporan dari warga.\n\nWarga melapor kalau melihat orang mencurigakan. Laporannya datang terlambat (30 menit–2 jam) dan lokasinya hanya perkiraan, jadi hansip perlu menyisir area. Kadang ternyata cuma kucing!","No reports from residents yet.\n\nResidents report suspicious people they see. Their reports arrive late (30 minutes–2 hours) and the location is only a guess, so your hansip must sweep the area. Sometimes it's just a cat!"
+Kepercayaan warga habis. Warga sepakat memberhentikan Pak Kades.,Trust has run out. The residents agreed to remove the Village Head from office.
+Balai sudah level maksimal.,The Village Hall is already at max level.
+[Cheat] Balai Desa naik ke Lv%d.,[Cheat] Village Hall raised to Lv%d.
+[Cheat] Kalah dipaksa dari konsol.,[Cheat] Game over forced from the console.
+"%s bertahan %d hari · %d maling tertangkap · %d kecurian · Balai Lv%d","%s lasted %d days · %d thieves caught · %d thefts · Village Hall Lv%d"
+Muat simpanan otomatis,Load autosave
+Menu Utama,Main Menu
+%s butuh Balai Desa Lv%d.,%s needs Village Hall Lv%d.
+BUMDes berkembang: %s dibuka! Pendapatan harian bertambah.,Village enterprise grows: %s is open! Daily income goes up.
+Iuran sukarela terkumpul %s. Beberapa warga menggerutu (kepercayaan %d).,Voluntary donations raised %s. Some residents grumbled (trust %d).
+Proposal bantuan dikirim ke Kabupaten. Jawaban datang dalam %d hari.,Funding proposal sent to the Regency. Answer arrives in %d days.
+Pinjaman %s cair! Cicilan %s per hari selama %d hari.,Loan of %s received! Repay %s per day for %d days.
+Cicilan bank %s dibayar (sisa %d hari).,Bank installment of %s paid (%d days left).
+Proposal DISETUJUI! Bantuan Kabupaten %s masuk ke Anggaran Pembangunan.,Proposal APPROVED! %s from the Regency goes to the Development Budget.
+"Proposal ditolak Kabupaten. Tingkatkan keamanan & kepercayaan, coba lagi bulan depan.","The Regency rejected the proposal. Improve security & trust, then try again next month."
+Evaluasi bulanan: nilai %s (Dana Desa ×%.2f).,Monthly review: grade %s (Village Fund ×%.2f).
+BUMDes menyetor +%s ke Kas Operasional.,The village enterprise deposited +%s to Operating Cash.
+Kios BUMDes,Village Kiosk
+Unit Simpan Pinjam,Savings & Loan Unit
+Wisata Pemancingan,Fishing Pond Tourism
+"gaji, supply, listrik, perawatan","wages, supplies, power, upkeep"
+"bangunan, CCTV, kendaraan","buildings, CCTV, vehicles"
+Kas → Anggaran\n%s,Cash → Budget\n%s
+Arus kas per hari (05:00),Daily cash flow (05:00)
+Iuran warga,Residents' dues
+Retribusi usaha,Business levies
+BUMDes,Village enterprise
+Gaji hansip,Hansip wages
+Listrik,Electricity
+Perawatan,Upkeep
+Cicilan bank,Bank installment
+Bersih,Net
+"Skor = 40% keamanan + 40% kepercayaan + 20% kemakmuran, dikurangi kecurian bulan ini. Nilai A ×1,4 · B ×1,15 · C ×1 · D ×0,8 · E ×0,6.","Score = 40% security + 40% trust + 20% prosperity, minus this month's thefts. Grade A ×1.4 · B ×1.15 · C ×1 · D ×0.8 · E ×0.6."
+Evaluasi bulanan,Monthly review
+Pengali Dana Desa ×%.2f · kecurian bulan ini %d,Village Fund multiplier ×%.2f · thefts this month %d
+Dana Desa berikutnya %s dalam %d hari,Next Village Fund %s in %d days
+BUMDes · belum ada,Village enterprise · none yet
+Badan usaha milik desa: setor pendapatan ke kas tiap pagi (makin besar kalau warga percaya).,"A village-owned enterprise: deposits income to cash every morning (more when residents trust you)."
+BUMDes · %s (Lv%d),Village enterprise · %s (Lv%d)
+Setor %s per hari ke Kas Operasional,Deposits %s per day to Operating Cash
+Buka %s\n%s · +%s/hari,Open %s\n%s · +%s/day
+Butuh Balai Desa Lv%d,Needs Village Hall Lv%d
+Galang Dana,Fundraising
+Iuran Sukarela,Voluntary Donations
+"+%s Kas, kepercayaan %d","+%s Cash, trust %d"
+Minta,Ask
+Tunggu %d hari,Wait %d days
+Ajukan,Submit
+Menunggu jawaban,Awaiting answer
+Proposal Kabupaten,Regency Proposal
+%s–%s Anggaran · peluang %d%%,%s–%s Budget · %d%% chance
+Pinjaman Bank Desa,Village Bank Loan
+"+%s Kas, cicil %s × %d hari","+%s Cash, repay %s × %d days"
+Sisa cicilan %d hari,%d days of installments left
+Pinjam,Borrow
+Slot %d,Slot %d
+Kosong,Empty

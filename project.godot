@@ -30,13 +30,13 @@ window/stretch/mode="canvas_items"
 
 theme/custom_font="res://assets/font/BitcountSingle.ttf"
 
+[internationalization]
+
+locale/translations=PackedStringArray("res://assets/lang/inti.en.translation", "res://assets/lang/panel.en.translation", "res://assets/lang/menu.en.translation", "res://assets/lang/ui2.en.translation")
+locale/fallback="id"
+
 [rendering]
 
 textures/canvas_textures/default_texture_filter=0
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-
-[internationalization]
-
-locale/fallback="id"
-locale/translations=PackedStringArray("res://assets/lang/inti.en.translation", "res://assets/lang/panel.en.translation", "res://assets/lang/menu.en.translation")

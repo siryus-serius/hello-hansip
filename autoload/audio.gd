@@ -47,8 +47,7 @@ func _ready() -> void:
 	_senyap = DisplayServer.get_name() == "headless"
 	_buat_bus(BUS_MUSIK)
 	_buat_bus(BUS_SFX)
-	set_volume(BUS_MUSIK, float(Simpanan.ambil("volume_musik", 1.0)))
-	set_volume(BUS_SFX, float(Simpanan.ambil("volume_sfx", 1.0)))
+	Pengaturan.terapkan_semua.call_deferred()   # volume, layar, FPS, dll (setelah bus dibuat)
 	_musik = AudioStreamPlayer.new()
 	_musik.bus = BUS_MUSIK
 	_musik.volume_db = VOLUME_MUSIK_DB
@@ -61,6 +60,14 @@ func _ready() -> void:
 		_pemutar_sfx.append(p)
 	get_tree().node_added.connect(_saat_node_ditambah)
 	_sambung_gamestate()
+
+
+## Pengaturan "bisu saat jendela tidak aktif".
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and bool(Pengaturan.ambil("bisu_latar")):
+		AudioServer.set_bus_mute(0, true)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		AudioServer.set_bus_mute(0, float(Pengaturan.ambil("volume_master")) <= 0.0)
 
 
 func _exit_tree() -> void:

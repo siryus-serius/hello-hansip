@@ -80,29 +80,29 @@ func data_misi() -> Dictionary:
 
 func teks_sumber() -> String:
 	if adalah_misi():
-		return "Balai Desa"
+		return tr("Balai Desa")
 	if tugas != "maling":
-		return "Mati listrik"
+		return tr("Mati listrik")
 	match sumber:
 		Sumber.PATROLI:
-			return "Patroli hansip"
+			return tr("Patroli hansip")
 		Sumber.CCTV:
-			return "CCTV"
-	return "Laporan warga"
+			return tr("CCTV")
+	return tr("Laporan warga")
 
 
 func teks_status() -> String:
 	match status:
 		Status.MASUK:
-			return "Menunggu dikirim"
+			return tr("Menunggu dikirim")
 		Status.MENUJU:
-			return "Hansip menuju lokasi"
+			return tr("Hansip menuju lokasi")
 		Status.SISIR:
 			if tugas == "genset":
-				return "Menyalakan genset"
+				return tr("Menyalakan genset")
 			if adalah_misi():
-				return "Sedang dikerjakan"
-			return "Memasang teplok" if teplok() else "Menyisir area"
+				return tr("Sedang dikerjakan")
+			return tr("Memasang teplok") if teplok() else tr("Menyisir area")
 		Status.SELESAI:
-			return "Selesai"
-	return "Gagal"
+			return tr("Selesai")
+	return tr("Gagal")
