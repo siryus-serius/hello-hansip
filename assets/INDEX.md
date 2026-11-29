@@ -13,10 +13,29 @@ tanah_lurus · tanah_belok · tanah_pertigaan  (jalan tanah/lumpur, GDD v1.4)
 
 ## tanah/
 rumput_bunga, rumput_bunga_transparan — tilesheet 96x96, tile 16x16 (6x6). Oleh Styloo.
+desa/ (pixeljad "Tileset Village Top Down", versi DAY; malam = CanvasModulate):
+  rumput, tanah, air 16 (bisa diulang) · rumput_detail_1..6, tanah_detail_1..5, air_detail_1..5 16
+  terrain_1,2,5 48x48 · terrain_3,4 48x64 · terrain_3_lengkung 32 · terrain_4_lengkung 32x48 (tebing/tepi)
+
+## shader/
+pixel_water.gdshader — air animasi untuk ColorRect (CC0, Francisco Cidade). Param: pixel_size, land_amount, preset…
+
+## bangunan/ tambahan (pixeljad, kerapatan piksel 16 → lebih kasar dari aset 64-an)
+rumah_atap_biru 80x112 · rumah_atap_oranye 128x112 · gereja 128x112
 
 ## properti/
 lampu_jalan 64 · bangku_1..3 64 · tempat_sampah 64
 pohon_01..12 (01,04,06–09,12: 64 · 05: 128 · 02,03: 27x30 · 10: 18x42 · 11: 30x34)
+pixeljad: pohon_besar_1..3 48 · pagar_1,2 16 · jembatan 96x48 · sumur 32x48 · tangga 32x64
+Catatan skala: tempat_sampah & bangku tampak kebesaran → dipakai skala 0.5 di peta. pohon_06/07 = cemara (bersalju), tidak dipakai.
+Buatan generator `tools/buat_aset.gd`: dermaga 28x72 · pelampung 5x7 · semak_h 16x14 & semak_v 10x16 (pagar hidup, bisa diulang) · pagar_v 6x16 (tiang pagar vertikal, pasangan pagar_1) · cctv 12x10
+
+## kendaraan/ (generator, placeholder — ganti dengan gambar tim)
+onthel 22x14 · motor_bebek 24x14 · motor_trail 24x14 — tampak samping menghadap kanan (flip untuk kiri)
+
+## karakter/template & ekspresi (Eris Esra, gratis komersial, dilarang dijual ulang)
+template/badan_16x32_{walk,idle,run,interact,hit,jump,punch,rotate} — badan polos, sel 48x48, dasar karakter modular hansip/Kades
+template/badan_16x16_semua 384x1728 · ekspresi/ekspresi_1,2 160x352
 
 ## karakter/
 potret_01..10 64 — potret kepala+badan (01 = hansip seragam hijau). Untuk panel/kustomisasi.

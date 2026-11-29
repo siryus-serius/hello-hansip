@@ -1,0 +1,22 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/desa/desa.gd" id="1_desa"]
+[ext_resource type="Script" path="res://scripts/desa/kamera.gd" id="2_kamera"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="3_hud"]
+
+[node name="Desa" type="Node2D"]
+script = ExtResource("1_desa")
+
+[node name="Tanah" type="Node2D" parent="."]
+
+[node name="Jalan" type="Node2D" parent="."]
+
+[node name="Objek" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="CahayaMalam" type="CanvasModulate" parent="."]
+
+[node name="Kamera" type="Camera2D" parent="."]
+script = ExtResource("2_kamera")
+
+[node name="HUD" parent="." instance=ExtResource("3_hud")]

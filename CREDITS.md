@@ -6,7 +6,13 @@
 ## Aset grafis
 | Aset | Pembuat | Sumber (link) | Lisensi | Dipakai untuk | Diubah? |
 |---|---|---|---|---|---|
-| contoh: Tileset jalan | Nama Pembuat | https://... | CC-BY 4.0 | Jalan tanah | Ya, recolor |
+| Aset utama (bangunan, jalan, UI, potret) | Tim Hello Hansip | – | milik sendiri | Hampir semua | Dikecilkan ke skala asli |
+| Tileset Village Top Down | pixeljad (Jadson Holanda) | https://pixeljad.itch.io/villagetd | ❓ cek halaman itch | Rumput, tanah, pohon, pagar | Tidak |
+| Tiny Neighbours Vol1 | Vryell | (dibeli) | lisensi berbayar, lihat `_sumber/lisensi_tiny_neighbours.txt` | NPC & emote | Tidak |
+| Grass and Flowers | Styloo | ❓ | ❓ cek | Tile rumput | Tidak |
+| Character Templates Pack | Eris Esra | https://erisesra.itch.io/character-templates-pack | gratis, komersial boleh, dilarang dijual ulang | Dasar karakter | Belum |
+| Pixelart Study – Expression Sheets | ❓ | ❓ | ❓ cek | Ekspresi | Belum |
+| Pixel Water shader | Francisco Cidade | https://fcidade.itch.io/pixel-water-godot-shader-free | CC0 | Air empang | Tidak |
 
 ## Audio (musik & efek suara)
 | Aset | Pembuat | Sumber (link) | Lisensi | Dipakai untuk | Diubah? |

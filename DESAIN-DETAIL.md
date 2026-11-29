@@ -241,7 +241,7 @@ Dibeli di **Warung Bu Siti** sebelum ronda (layar persiapan malam) memakai **Dom
 ```
 PAGI   Laporan: kepercayaan, iuran masuk (Kas), honor dibayar, bonus (Dompet)
 SIANG  Balai Desa: jadwal, musyawarah/event, upgrade pos/balai (Kas)
-       Toko Pak Darto: perlengkapan (Dompet)
+	   Toko Pak Darto: perlengkapan (Dompet)
 SORE   Warung Bu Siti: item penunjang untuk tas ronda (Dompet)
 MALAM  Ronda
 ```

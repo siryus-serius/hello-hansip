@@ -1,0 +1,962 @@
+extends Node2D
+## Peta desa mode Kades (GDD v1.6). Jalan berupa kurva (jalan desa + gang), rumah berjajar rapat
+## di pinggir jalan (ditempatkan otomatis), empang berbentuk bebas, pohon makin rapat ke pinggir,
+## warga berjalan di jalan. Argumen uji (setelah "--"): --jam=22  --screenshot=C:/path/x.png  --zoom=1
+
+const UKURAN_PETA: Vector2 = Vector2(2400, 1600)
+const BIJI_ACAK: int = 7
+
+const TEX_RUMPUT: Texture2D = preload("res://assets/tanah/desa/rumput.png")
+const TEX_JALAN: Texture2D = preload("res://assets/jalan/tanah_lurus.png")
+const TEX_LAMPU: Texture2D = preload("res://assets/properti/lampu_jalan.png")
+const SHADER_AIR: Shader = preload("res://assets/shader/pixel_water.gdshader")
+const SCRIPT_WARGA: GDScript = preload("res://scripts/desa/warga.gd")
+
+# Jalan grid lurus (kotak-kotak). Indeks 0 = jalan desa utama, sisanya gang. Ujung di luar peta = tembus.
+const JALAN: Array[Dictionary] = [
+	{"lebar": 64.0, "titik": [Vector2(-40, 800), Vector2(2440, 800)]},
+	{"lebar": 44.0, "titik": [Vector2(200, 400), Vector2(2200, 400)]},
+	{"lebar": 44.0, "titik": [Vector2(200, 1200), Vector2(2200, 1200)]},
+	{"lebar": 44.0, "titik": [Vector2(600, -40), Vector2(600, 1200)]},
+	{"lebar": 44.0, "titik": [Vector2(1200, 400), Vector2(1200, 1640)]},
+	{"lebar": 44.0, "titik": [Vector2(1800, -40), Vector2(1800, 1640)]},
+	{"lebar": 36.0, "titik": [Vector2(300, 800), Vector2(300, 1450)]},
+	{"lebar": 36.0, "titik": [Vector2(900, 1200), Vector2(900, 1500)]},
+	{"lebar": 36.0, "titik": [Vector2(2100, 400), Vector2(2100, 800)]},
+]
+const BAKE_JALAN: float = 8.0
+const NAMA_JALAN: Array[String] = ["Jalan Desa", "Gang Mawar", "Gang Melati", "Gang Kenanga", "Gang Anggrek", "Gang Dahlia", "Gang Kamboja", "Gang Seroja", "Gang Teratai"]
+const WARNA_TENGAH_JALAN: Color = Color("8f563b")
+const TEBAL_TEPI_JALAN: float = 0.1   # bagian lebar jalan yang berupa garis tepi (dari tekstur)
+
+# Penanda laporan di peta
+const TEX_PENANDA: Texture2D = preload("res://assets/ui/notif/maling.png")
+const TINGGI_PENANDA: float = 40.0
+const WARNA_PERKIRAAN: Color = Color(1.0, 0.55, 0.3, 0.8)
+const MODE_DISPATCH: int = 100
+
+# Empang (bentuk bebas)
+const EMPANG_PUSAT: Vector2 = Vector2(1500, 1430)
+const EMPANG_RADIUS: Vector2 = Vector2(190, 110)
+const EMPANG_TITIK: int = 28
+const TEPI_EMPANG: float = 1.12
+
+# Bangunan tetap: [tekstur, jalan, x_kira2, sisi (-1 utara/kiri, 1 selatan/kanan), skala]
+const BANGUNAN_TETAP: Array = [
+	["bangunan/balai_desa", 0, 960.0, -1, 2.0],
+	["bangunan/pos_hansip", 0, 1100.0, 1, 1.0],
+	["properti/bangku_1", 0, 1080.0, -1, 0.5],
+	["properti/tempat_sampah", 0, 850.0, -1, 0.5],
+]
+
+# Rumah berjajar + pekarangan
+const VARIAN_RUMAH: Array[int] = [1, 2, 3, 4, 5, 6]   # 7 & 8 (gaya kota) untuk status Maju
+const JARAK_RUMAH_MIN: float = 2.0
+const JARAK_RUMAH_MAX: float = 12.0
+const PELUANG_KEBUN_KOSONG: float = 0.1
+const PELUANG_BARIS_KEDUA: float = 0.6
+const JARAK_BARIS_KEDUA: float = 70.0
+const JARAK_DARI_JALAN: float = 4.0
+const BAGIAN_ALAS: float = 0.62      # bagian bawah sprite yang dianggap tapak (atap boleh tumpang)
+const JAUH_MAKS_DARI_JALAN: float = 140.0
+const PEKARANGAN_SAMPING: float = 8.0
+const PEKARANGAN_DEPAN: float = 12.0
+const LEBAR_GERBANG: float = 18.0
+const PELUANG_PAGAR_SEMAK: float = 0.45
+const TEX_PAGAR_H: Texture2D = preload("res://assets/properti/pagar_1.png")
+const TEX_PAGAR_V: Texture2D = preload("res://assets/properti/pagar_v.png")
+const TEX_SEMAK_H: Texture2D = preload("res://assets/properti/semak_h.png")
+const TEX_SEMAK_V: Texture2D = preload("res://assets/properti/semak_v.png")
+
+# Pemancingan di empang (GDD §6.2 healing mancing, §21 usaha pemancingan)
+const SCRIPT_PEMANCING: GDScript = preload("res://scripts/desa/pemancing.gd")
+const TEX_DERMAGA: Texture2D = preload("res://assets/properti/dermaga.png")
+const SUDUT_DERMAGA: float = -PI / 2.0                       # utara
+const SUDUT_PEMANCING_TEPI: Array[float] = [PI, 0.15, PI * 0.7]   # barat, timur, barat daya
+
+const JARAK_LAMPU: float = 300.0
+# Lahan pos kamling untuk RT yang belum punya pos: {indeks RT: [jalan, x, sisi]}
+# Lahan calon pos kamling (disisihkan sejak awal agar tidak ditempati rumah): [jalan, x, sisi].
+# Disusun agar tiap RT di semua pembagian (2/4/6 RT) punya minimal satu lahan.
+const POS_KANDIDAT: Array = [[1, 400.0, -1], [1, 1000.0, 1], [1, 2000.0, -1], [2, 500.0, -1], [2, 2000.0, -1], [0, 1650.0, -1]]
+const TEX_CCTV: Texture2D = preload("res://assets/properti/cctv.png")
+const TEX_KENDARAAN: Dictionary[String, Texture2D] = {
+	"Onthel": preload("res://assets/kendaraan/onthel.png"),
+	"Motor Bebek": preload("res://assets/kendaraan/motor_bebek.png"),
+	"Motor Trail": preload("res://assets/kendaraan/motor_trail.png"),
+}
+const JARAK_MENEPI: float = 70.0          # warga dalam radius ini menepi saat kendaraan lewat
+const WARNA_LAMPU_SURYA: Color = Color(0.75, 0.9, 1.0)
+const PERCOBAAN_LAMPU_BARU: int = 60
+const ENERGI_TEPLOK: float = 0.45
+const WARNA_MALAM_PADAM: Color = Color(0.07, 0.08, 0.17)
+const POHON_DIPAKAI: Array[int] = [1, 4, 8, 9, 12]   # tanpa cemara (06, 07) & pohon raksasa (05)
+const PERCOBAAN_POHON: int = 1400
+const JARAK_POHON_PENUH: float = 260.0   # makin jauh dari jalan, makin rapat (kebun)
+const JUMLAH_DETAIL_RUMPUT: int = 420
+
+# Warga
+const JUMLAH_NPC_SHEET: int = 15
+const WARGA_SIANG: int = 34
+const WARGA_MALAM: int = 4
+const SELANG_ATUR_WARGA: float = 0.7
+
+# Siang/malam
+const WARNA_MALAM: Color = Color(0.13, 0.15, 0.3)
+const RADIUS_LAMPU: float = 1.6
+const ENERGI_LAMPU: float = 0.9
+
+@onready var tanah: Node2D = $Tanah
+@onready var jalan_node: Node2D = $Jalan
+@onready var objek: Node2D = $Objek
+@onready var cahaya_malam: CanvasModulate = $CahayaMalam
+@onready var kamera: Camera2D = $Kamera
+
+var _kurva: Array[Curve2D] = []
+var _titik_jalan: Dictionary[Vector2i, Array] = {}   # grid 64 px → [[titik, setengah_lebar], ...]
+var _tapak: Array[Rect2] = []                         # tapak bangunan/pohon (anti tumpang)
+var _poligon_empang: PackedVector2Array
+var _gradasi_langit: Gradient
+var _lampu: Array[PointLight2D] = []
+var _lampu_jenis: Array[String] = []               # "jalan", "surya", "bangunan" (per lampu)
+var _pos_cadangan: Array[Vector2] = []             # lahan yang disisihkan untuk pos baru
+var _cadang_terakhir: Vector2
+var _label_usaha: Dictionary = {}                  # id usaha → Label di peta
+var _graf: AStar2D
+var _ikuti_hansip: bool = false   # uji: kamera mengikuti hansip pertama
+var _simpul_ruas: Array = []                       # per ruas jalan: id simpul berurutan
+var _warga: Array[Node2D] = []
+var _tex_npc: Array[Texture2D] = []
+var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _timer_warga: float = 0.0
+var _posisi_pos: Vector2 = Vector2.ZERO
+var _sosok_hansip: Dictionary[Hansip, Node2D] = {}
+var _tugas_tampil: Dictionary[Hansip, int] = {}
+var _malam_tampil: bool = false
+var _penanda: Dictionary[Laporan, Node2D] = {}
+var _lapisan_penanda: CanvasLayer
+var _nomor_rumah: Array[int] = []
+var _path_screenshot: String = ""
+var _frame: int = 0
+
+
+func _ready() -> void:
+	_rng.seed = BIJI_ACAK
+	seed(BIJI_ACAK)
+	_nomor_rumah.resize(JALAN.size())
+	_nomor_rumah.fill(0)
+	_baca_argumen()
+	_buat_tanah()
+	_buat_jalan()
+	_buat_empang()
+	_buat_pemancingan()
+	for b in BANGUNAN_TETAP:
+		if _tempel_di_jalan("res://assets/%s.png" % b[0], int(b[1]), float(b[2]), int(b[3]), float(b[4])) and b[0] == "bangunan/pos_hansip":
+			_posisi_pos = (objek.get_child(objek.get_child_count() - 1) as Node2D).position
+	GameState.rt[0].posisi_pos = _posisi_pos
+	for c: Array in POS_KANDIDAT:
+		var j: int = c[0]
+		var y_jalan: float = (JALAN[j]["titik"][0] as Vector2).y
+		var d: float = _kurva[j].get_closest_offset(Vector2(float(c[1]), y_jalan))
+		if _coba_pasang("res://assets/bangunan/pos_hansip.png", _kurva[j], d, int(c[2]), 1.0, j, false, 0.0, true) > 0.0:
+			_pos_cadangan.append(_cadang_terakhir)
+	GameState.penempat_pos = _pasang_pos
+	GameState.penempat_lampu = _pasang_lampu_baru
+	GameState.penempat_cctv = _pasang_cctv
+	_bangun_graf_jalan()
+	GameState.penentu_rute = _rute
+	_buat_lampu_jalan()
+	_buat_rumah()
+	_buat_pohon()
+	_buat_detail_rumput()
+	for i in JUMLAH_NPC_SHEET:
+		_tex_npc.append(load("res://assets/karakter/npc/npc_%02d.png" % (i + 1)))
+	_buat_gradasi_langit()
+	kamera.ukuran_peta = UKURAN_PETA
+	kamera.position = Vector2(1000, 720)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--kamera="):
+			var xy: PackedStringArray = arg.trim_prefix("--kamera=").split(",")
+			kamera.position = Vector2(float(xy[0]), float(xy[1]))
+	for h in GameState.hansip:
+		h.posisi = GameState.rt[h.rt].pusat()
+	_lapisan_penanda = CanvasLayer.new()
+	_lapisan_penanda.layer = 1
+	_lapisan_penanda.follow_viewport_enabled = true
+	add_child(_lapisan_penanda)
+	GameState.waktu_berubah.connect(_perbarui_langit)
+	GameState.hansip_berubah.connect(_atur_hansip)
+	GameState.laporan_berubah.connect(_atur_penanda)
+	GameState.listrik_berubah.connect(func(_p: bool) -> void: _perbarui_langit())
+	GameState.warga_berubah.connect(_atur_label_usaha)
+	GameState.rt_berubah.connect(_atur_hansip)
+	_perbarui_langit()
+	_atur_jumlah_warga(true)
+	_atur_hansip()
+	if OS.get_cmdline_user_args().has("--padam"):
+		GameState._durasi_padam = 120.0
+		GameState._mulai_padam.call_deferred()
+	if OS.get_cmdline_user_args().has("--laporan"):
+		GameState._buat_laporan.call_deferred("Maling Jemuran", GameState.lokasi_rumah[5], 70.0, Laporan.Sumber.WARGA, false)
+	if OS.get_cmdline_user_args().has("--uji-lv4"):
+		_uji_lv4.call_deferred()
+
+
+## Uji visual: desa Lv4 berstatus Maju, beberapa usaha/CCTV/kendaraan, satu hansip dikirim naik motor.
+func _uji_lv4() -> void:
+	var gs: Node = GameState
+	gs.set_kecepatan(2)   # tanpa jeda otomatis laporan
+	_ikuti_hansip = OS.get_cmdline_user_args().has("--ikuti")
+	gs.jumlah_kk = 620
+	gs.kepercayaan = 70.0
+	gs.anggaran_pembangunan = 5000000
+	for nama: String in ["Warung Kopi", "Konter Pulsa", "Toko Kelontong", "Bengkel Motor"]:
+		gs.pengajuan_usaha.append({"nama": nama, "tingkat": gs.JENIS_USAHA[nama]["tingkat"], "sampai": 99})
+		gs.setujui_usaha(gs.pengajuan_usaha.back())
+	gs._cek_status([] as Array[String])
+	gs.level_balai = 4
+	gs.beli_kendaraan("Motor Bebek")
+	gs.beli_kendaraan("Onthel")
+	gs.beli_perangkat("NVR")
+	gs.beli_cctv("IP HD", 0)
+	gs.beli_cctv("Analog", 1)
+	gs.beli_genset("Panel Surya")
+	gs.pasang_lampu(0, true)
+	gs.bangunan_berubah.emit()
+	var l: Laporan = gs._buat_laporan("Maling Ayam", gs.lokasi_rumah[40], 90.0, Laporan.Sumber.CCTV, false)
+	var d: Array[Hansip] = [gs.hansip[0]]
+	gs.kirim(l, d)
+	for i in 30:
+		_munculkan_warga()
+
+
+func _process(delta: float) -> void:
+	_timer_warga -= delta
+	if _timer_warga <= 0.0:
+		_timer_warga = SELANG_ATUR_WARGA
+		_atur_jumlah_warga(false)
+		if GameState.is_malam() != _malam_tampil:
+			_atur_hansip()
+	_sinkron_hansip()
+	if _ikuti_hansip:
+		kamera.position = GameState.hansip[0].posisi
+	for l: Laporan in _penanda:
+		var lbl: Label = _penanda[l].get_node("Waktu")
+		lbl.text = "%d mnt" % maxi(int(l.sisa_menit), 0) if l.status == Laporan.Status.MASUK else l.teks_status()
+	if not _path_screenshot.is_empty():
+		_frame += 1
+		if _frame == 90:
+			get_viewport().get_texture().get_image().save_png(_path_screenshot)
+			get_tree().quit()
+
+
+func _baca_argumen() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--jam="):
+			GameState.menit = float(arg.trim_prefix("--jam=")) * 60.0
+			GameState.waktu_berubah.emit.call_deferred()
+		elif arg.begins_with("--screenshot="):
+			_path_screenshot = arg.trim_prefix("--screenshot=")
+		elif arg.begins_with("--zoom="):
+			kamera.set("_zoom_level", int(arg.trim_prefix("--zoom=")))
+			kamera.zoom = Vector2.ONE * float(arg.trim_prefix("--zoom="))
+
+
+# ---------------------------------------------------------------- tanah & jalan
+
+func _buat_tanah() -> void:
+	var rumput: Sprite2D = Sprite2D.new()
+	rumput.texture = TEX_RUMPUT
+	rumput.centered = false
+	rumput.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	rumput.region_enabled = true
+	rumput.region_rect = Rect2(Vector2.ZERO, UKURAN_PETA)
+	tanah.add_child(rumput)
+
+
+func _buat_jalan() -> void:
+	for data in JALAN:
+		var kurva: Curve2D = Curve2D.new()
+		kurva.bake_interval = BAKE_JALAN
+		var titik: Array = data["titik"]
+		for t: Vector2 in titik:
+			kurva.add_point(t)
+		_kurva.append(kurva)
+		var setengah: float = float(data["lebar"]) / 2.0
+		for p in kurva.get_baked_points():
+			var sel: Vector2i = Vector2i(p / 64.0)
+			if not _titik_jalan.has(sel):
+				_titik_jalan[sel] = []
+			_titik_jalan[sel].append([p, setengah])
+	# Gang digambar dulu, jalan utama paling atas agar pertemuan jalan rapi.
+	for i in range(JALAN.size() - 1, -1, -1):
+		var garis: Line2D = Line2D.new()
+		garis.points = _kurva[i].get_baked_points()
+		garis.width = float(JALAN[i]["lebar"])
+		garis.texture = TEX_JALAN
+		garis.texture_mode = Line2D.LINE_TEXTURE_TILE
+		garis.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		garis.joint_mode = Line2D.LINE_JOINT_SHARP
+		jalan_node.add_child(garis)
+	_tambal_simpang()
+
+
+## Tutup garis tepi yang saling silang di perempatan/pertigaan supaya tampak menyatu.
+func _tambal_simpang() -> void:
+	for i in JALAN.size():
+		for j in range(i + 1, JALAN.size()):
+			var a: Array = JALAN[i]["titik"]
+			var b: Array = JALAN[j]["titik"]
+			var a_datar: bool = absf((a[1] as Vector2).y - (a[0] as Vector2).y) < 1.0
+			var b_datar: bool = absf((b[1] as Vector2).y - (b[0] as Vector2).y) < 1.0
+			if a_datar == b_datar:
+				continue
+			var p: Variant = Geometry2D.segment_intersects_segment(a[0], a[1], b[0], b[1])
+			if p == null:
+				continue
+			var h: Array = a if a_datar else b                       # jalan horizontal
+			var v: Array = b if a_datar else a                       # jalan vertikal
+			var wh: float = float(JALAN[i if a_datar else j]["lebar"])
+			var wv: float = float(JALAN[j if a_datar else i]["lebar"])
+			var eh: float = wh * TEBAL_TEPI_JALAN
+			var ev: float = wv * TEBAL_TEPI_JALAN
+			var c: Vector2 = p
+			var h_kiri: bool = minf((h[0] as Vector2).x, (h[1] as Vector2).x) < c.x - wv / 2.0
+			var h_kanan: bool = maxf((h[0] as Vector2).x, (h[1] as Vector2).x) > c.x + wv / 2.0
+			var v_atas: bool = minf((v[0] as Vector2).y, (v[1] as Vector2).y) < c.y - wh / 2.0
+			var v_bawah: bool = maxf((v[0] as Vector2).y, (v[1] as Vector2).y) > c.y + wh / 2.0
+			# Tepi jalan horizontal dibuka di tempat jalan vertikal masuk (atas/bawah).
+			if v_atas:
+				_tambal(Rect2(c.x - wv / 2.0 + ev, c.y - wh / 2.0, wv - ev * 2.0, wh / 2.0))
+			if v_bawah:
+				_tambal(Rect2(c.x - wv / 2.0 + ev, c.y, wv - ev * 2.0, wh / 2.0))
+			# Tepi jalan vertikal dibuka di tempat jalan horizontal lewat (kiri/kanan).
+			if h_kiri:
+				_tambal(Rect2(c.x - wv / 2.0, c.y - wh / 2.0 + eh, wv / 2.0, wh - eh * 2.0))
+			if h_kanan:
+				_tambal(Rect2(c.x, c.y - wh / 2.0 + eh, wv / 2.0, wh - eh * 2.0))
+
+
+func _tambal(r: Rect2) -> void:
+	var tambal: ColorRect = ColorRect.new()
+	tambal.color = WARNA_TENGAH_JALAN
+	tambal.position = r.position.round()
+	tambal.size = r.size.round()
+	jalan_node.add_child(tambal)
+
+
+## Graf jalan untuk rute hansip (dispatch): simpul = ujung ruas + titik simpang, sisi = potongan ruas.
+func _bangun_graf_jalan() -> void:
+	_graf = AStar2D.new()
+	_simpul_ruas.clear()
+	for i in JALAN.size():
+		var a: Vector2 = JALAN[i]["titik"][0]
+		var b: Vector2 = JALAN[i]["titik"][1]
+		var titik: Array[Vector2] = [a.clamp(Vector2.ZERO, UKURAN_PETA), b.clamp(Vector2.ZERO, UKURAN_PETA)]
+		for j in JALAN.size():
+			if i == j:
+				continue
+			var p: Variant = Geometry2D.segment_intersects_segment(a, b, JALAN[j]["titik"][0], JALAN[j]["titik"][1])
+			if p != null:
+				titik.append((p as Vector2).round())
+		titik.sort_custom(func(x: Vector2, y: Vector2) -> bool: return a.distance_squared_to(x) < a.distance_squared_to(y))
+		var ids: Array[int] = []
+		for t in titik:
+			ids.append(_id_simpul(t))
+		for k in range(1, ids.size()):
+			if ids[k] != ids[k - 1]:
+				_graf.connect_points(ids[k - 1], ids[k])
+		_simpul_ruas.append(ids)
+
+
+func _id_simpul(t: Vector2) -> int:
+	for id in _graf.get_point_ids():
+		if _graf.get_point_position(id).distance_squared_to(t) < 4.0:
+			return id
+	var baru: int = _graf.get_available_point_id()
+	_graf.add_point(baru, t)
+	return baru
+
+
+## Rute lewat jalan dari a ke b: a → titik jalan terdekat → simpang-simpang → titik jalan dekat b → b.
+func _rute(a: Vector2, b: Vector2) -> PackedVector2Array:
+	var ja: Array = _proyeksi_jalan(a)
+	var jb: Array = _proyeksi_jalan(b)
+	var id_a: int = _graf.get_available_point_id()
+	_graf.add_point(id_a, ja[0])
+	var id_b: int = id_a + 1
+	_graf.add_point(id_b, jb[0])
+	for id in _simpul_ruas[ja[1]]:
+		_graf.connect_points(id_a, id)
+	for id in _simpul_ruas[jb[1]]:
+		_graf.connect_points(id_b, id)
+	if ja[1] == jb[1]:
+		_graf.connect_points(id_a, id_b)
+	var jalur: PackedVector2Array = _graf.get_point_path(id_a, id_b)
+	_graf.remove_point(id_a)
+	_graf.remove_point(id_b)
+	if jalur.is_empty():
+		return PackedVector2Array([b])
+	jalur.append(b)
+	return jalur
+
+
+## [titik terdekat di jalan, indeks ruas]
+func _proyeksi_jalan(p: Vector2) -> Array:
+	var terbaik: Vector2 = p
+	var ruas: int = 0
+	var jarak: float = INF
+	for i in JALAN.size():
+		var q: Vector2 = Geometry2D.get_closest_point_to_segment(p, JALAN[i]["titik"][0], JALAN[i]["titik"][1])
+		q = q.clamp(Vector2.ZERO, UKURAN_PETA)
+		if p.distance_squared_to(q) < jarak:
+			jarak = p.distance_squared_to(q)
+			terbaik = q
+			ruas = i
+	return [terbaik, ruas]
+
+
+func _bebas_dari_jalan(kotak: Rect2, jarak: float) -> bool:
+	var luas: Rect2 = kotak.grow(jarak + 40.0)
+	var a: Vector2i = Vector2i((luas.position / 64.0).floor())
+	var b: Vector2i = Vector2i((luas.end / 64.0).floor())
+	for x in range(a.x, b.x + 1):
+		for y in range(a.y, b.y + 1):
+			var sel: Vector2i = Vector2i(x, y)
+			if not _titik_jalan.has(sel):
+				continue
+			for t: Array in _titik_jalan[sel]:
+				if kotak.grow(float(t[1]) + jarak).has_point(t[0]):
+					return false
+	return true
+
+
+func _jarak_ke_jalan(p: Vector2) -> float:
+	var terbaik: float = INF
+	var pusat: Vector2i = Vector2i(p / 64.0)
+	for x in range(pusat.x - 5, pusat.x + 6):
+		for y in range(pusat.y - 5, pusat.y + 6):
+			var sel: Vector2i = Vector2i(x, y)
+			if not _titik_jalan.has(sel):
+				continue
+			for t: Array in _titik_jalan[sel]:
+				terbaik = minf(terbaik, p.distance_to(t[0]) - float(t[1]))
+	return terbaik
+
+
+func _kotak_bebas(kotak: Rect2) -> bool:
+	if not Rect2(Vector2.ZERO, UKURAN_PETA).encloses(kotak):
+		return false
+	for t in _tapak:
+		if t.intersects(kotak):
+			return false
+	if _poligon_empang.size() > 0:
+		var r: Rect2 = Rect2(EMPANG_PUSAT - EMPANG_RADIUS * TEPI_EMPANG, EMPANG_RADIUS * 2.0 * TEPI_EMPANG).grow(10.0)
+		if r.intersects(kotak):
+			return false
+	return true
+
+
+# ---------------------------------------------------------------- empang
+
+func _buat_empang() -> void:
+	var titik: PackedVector2Array = PackedVector2Array()
+	for i in EMPANG_TITIK:
+		var sudut: float = TAU * float(i) / float(EMPANG_TITIK)
+		var goyang: float = 1.0 + 0.12 * sin(sudut * 3.0 + 1.3) + 0.07 * sin(sudut * 5.0 + 0.4) + _rng.randf_range(-0.03, 0.03)
+		titik.append(Vector2(cos(sudut) * EMPANG_RADIUS.x, sin(sudut) * EMPANG_RADIUS.y) * goyang)
+	var lumpur: Polygon2D = Polygon2D.new()
+	var titik_tepi: PackedVector2Array = PackedVector2Array()
+	for t in titik:
+		titik_tepi.append(t * TEPI_EMPANG)
+	lumpur.polygon = titik_tepi
+	lumpur.color = Color(0.42, 0.32, 0.2)
+	lumpur.position = EMPANG_PUSAT
+	tanah.add_child(lumpur)
+	var air: Polygon2D = Polygon2D.new()
+	air.polygon = titik
+	air.position = EMPANG_PUSAT
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	mat.shader = SHADER_AIR
+	mat.set_shader_parameter("pixel_size", 2)
+	mat.set_shader_parameter("land_amount", 0.0)
+	mat.set_shader_parameter("speed", 0.05)
+	mat.set_shader_parameter("swell", 0.2)
+	mat.set_shader_parameter("crest_amount", 0.3)
+	mat.set_shader_parameter("cloud_shadow", 0.25)
+	mat.set_shader_parameter("color_deep", Color(0.12, 0.3, 0.3))
+	mat.set_shader_parameter("color_mid", Color(0.17, 0.4, 0.37))
+	mat.set_shader_parameter("color_light", Color(0.25, 0.51, 0.45))
+	mat.set_shader_parameter("color_shallow", Color(0.34, 0.6, 0.5))
+	mat.set_shader_parameter("color_crest", Color(0.66, 0.85, 0.76))
+	air.material = mat
+	tanah.add_child(air)
+	_poligon_empang = titik
+	# Alang-alang di tepi
+	for i in 26:
+		var t: Vector2 = titik[_rng.randi_range(0, titik.size() - 1)] * _rng.randf_range(1.22, 1.35)
+		var rumput: Sprite2D = Sprite2D.new()
+		rumput.texture = load("res://assets/tanah/desa/rumput_detail_%d.png" % _rng.randi_range(1, 6))
+		rumput.position = EMPANG_PUSAT + t
+		tanah.add_child(rumput)
+
+
+# ---------------------------------------------------------------- bangunan
+
+func _tempel_di_jalan(path: String, idx_jalan: int, x_kira: float, sisi: int, skala: float) -> bool:
+	var kurva: Curve2D = _kurva[idx_jalan]
+	var titik: PackedVector2Array = kurva.get_baked_points()
+	var terbaik: int = 0
+	for i in titik.size():
+		if absf(titik[i].x - x_kira) < absf(titik[terbaik].x - x_kira):
+			terbaik = i
+	return _coba_pasang(path, kurva, kurva.get_closest_offset(titik[terbaik]), sisi, skala, idx_jalan) > 0.0
+
+
+## Mencoba memasang sprite di pinggir jalan pada jarak d. Mengembalikan lebar yang dipakai (0 = gagal).
+## pekarangan = rumah dengan pagar; k_tambah = mundur dari jalan (baris kedua).
+func _coba_pasang(path: String, kurva: Curve2D, d: float, sisi: int, skala: float, idx_jalan: int, pekarangan: bool = false, k_tambah: float = 0.0, cadang: bool = false) -> float:
+	var tex: Texture2D = load(path)
+	var w: float = tex.get_width() * skala
+	var h: float = tex.get_height() * skala
+	var p: Vector2 = kurva.sample_baked(d)
+	var arah: Vector2 = (kurva.sample_baked(d + 4.0) - kurva.sample_baked(d - 4.0)).normalized()
+	var normal: Vector2 = Vector2(-arah.y, arah.x) * float(sisi)
+	var mulai: float = float(JALAN[idx_jalan]["lebar"]) / 2.0 + k_tambah
+	var k: float = mulai
+	while k < mulai + JAUH_MAKS_DARI_JALAN:
+		var pos: Vector2 = (p + normal * k).round()
+		var tapak: Rect2 = Rect2(pos.x - w / 2.0, pos.y - h * BAGIAN_ALAS, w, h * BAGIAN_ALAS)
+		if pekarangan:
+			tapak = Rect2(tapak.position.x - PEKARANGAN_SAMPING, tapak.position.y - 4.0,
+					tapak.size.x + PEKARANGAN_SAMPING * 2.0, tapak.size.y + 4.0 + PEKARANGAN_DEPAN)
+		if _bebas_dari_jalan(tapak, JARAK_DARI_JALAN):
+			if not _kotak_bebas(tapak.grow(JARAK_RUMAH_MIN / 2.0)):
+				return 0.0
+			_tapak.append(tapak)
+			if cadang:
+				_cadang_terakhir = pos
+				return w
+			_tambah_sprite(tex, pos, skala)
+			if pekarangan:
+				_buat_pagar(tapak, normal, pos.x)
+				_nomor_rumah[idx_jalan] += 1
+				GameState.daftar_rumah(pos, "%s No. %d" % [NAMA_JALAN[idx_jalan], _nomor_rumah[idx_jalan]])
+			return w + (PEKARANGAN_SAMPING * 2.0 if pekarangan else 0.0)
+		k += 4.0
+	return 0.0
+
+
+## Pagar kayu atau semak di keliling pekarangan, dengan gerbang di sisi yang menghadap jalan.
+func _buat_pagar(lahan: Rect2, normal_dari_jalan: Vector2, x_rumah: float) -> void:
+	var semak: bool = _rng.randf() < PELUANG_PAGAR_SEMAK
+	var tex_h: Texture2D = TEX_SEMAK_H if semak else TEX_PAGAR_H
+	var tex_v: Texture2D = TEX_SEMAK_V if semak else TEX_PAGAR_V
+	# sisi yang menghadap jalan: 0 atas, 1 bawah, 2 kiri, 3 kanan
+	var sisi_jalan: int
+	if absf(normal_dari_jalan.y) >= absf(normal_dari_jalan.x):
+		sisi_jalan = 0 if normal_dari_jalan.y > 0.0 else 1
+	else:
+		sisi_jalan = 2 if normal_dari_jalan.x > 0.0 else 3
+	var kiri: float = lahan.position.x
+	var kanan: float = lahan.end.x
+	var atas: float = lahan.position.y
+	var bawah: float = lahan.end.y
+	var tengah_y: float = (atas + bawah) / 2.0
+	for i in 2:
+		var y: float = atas if i == 0 else bawah
+		if sisi_jalan == i:
+			_pagar_h(tex_h, kiri, x_rumah - LEBAR_GERBANG / 2.0, y)
+			_pagar_h(tex_h, x_rumah + LEBAR_GERBANG / 2.0, kanan, y)
+		else:
+			_pagar_h(tex_h, kiri, kanan, y)
+	for i in 2:
+		var x: float = kiri if i == 0 else kanan
+		if sisi_jalan == i + 2:
+			_pagar_v(tex_v, x, atas, tengah_y - LEBAR_GERBANG / 2.0)
+			_pagar_v(tex_v, x, tengah_y + LEBAR_GERBANG / 2.0, bawah)
+		else:
+			_pagar_v(tex_v, x, atas, bawah)
+
+
+func _pagar_h(tex: Texture2D, x1: float, x2: float, y: float) -> void:
+	if x2 - x1 < 4.0:
+		return
+	var sp: Sprite2D = Sprite2D.new()
+	sp.texture = tex
+	sp.centered = false
+	sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	sp.region_enabled = true
+	sp.region_rect = Rect2(0, 0, roundf(x2 - x1), tex.get_height())
+	sp.position = Vector2(roundf(x1), roundf(y))
+	sp.offset = Vector2(0.0, -tex.get_height())   # urutan gambar ikut sisi bawah pagar
+	objek.add_child(sp)
+
+
+func _pagar_v(tex: Texture2D, x: float, y1: float, y2: float) -> void:
+	if y2 - y1 < 4.0:
+		return
+	var sp: Sprite2D = Sprite2D.new()
+	sp.texture = tex
+	sp.centered = false
+	sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	sp.region_enabled = true
+	sp.region_rect = Rect2(0, 0, tex.get_width(), roundf(y2 - y1))
+	sp.position = Vector2(roundf(x), roundf(y2))
+	sp.offset = Vector2(-roundf(tex.get_width() / 2.0), -roundf(y2 - y1))
+	objek.add_child(sp)
+
+
+## Saung (pakai sprite pos), dermaga kayu ke tengah empang, dan beberapa pemancing.
+func _buat_pemancingan() -> void:
+	var n: int = _poligon_empang.size()
+	var idx_dermaga: int = posmod(roundi(SUDUT_DERMAGA / TAU * float(n)), n)
+	var tepi: Vector2 = EMPANG_PUSAT + _poligon_empang[idx_dermaga]
+	var dermaga: Sprite2D = Sprite2D.new()
+	dermaga.texture = TEX_DERMAGA
+	dermaga.centered = false
+	dermaga.position = (tepi + Vector2(-TEX_DERMAGA.get_width() / 2.0, -14.0)).round()
+	tanah.add_child(dermaga)
+	var ujung: Vector2 = dermaga.position + Vector2(TEX_DERMAGA.get_width() / 2.0, TEX_DERMAGA.get_height() - 8.0)
+	_tambah_pemancing(ujung, Vector2.DOWN, true)
+	var saung_pos: Vector2 = (tepi + Vector2(-70.0, -18.0)).round()
+	var tex_saung: Texture2D = load("res://assets/bangunan/pos_hansip.png")
+	_tambah_sprite(tex_saung, saung_pos, 1.0)
+	_tapak.append(Rect2(saung_pos.x - 34.0, saung_pos.y - 40.0, 68.0, 44.0))
+	_tapak.append(Rect2(dermaga.position - Vector2(8, 40), Vector2(TEX_DERMAGA.get_width() + 16, 40)))
+	for sudut in SUDUT_PEMANCING_TEPI:
+		var i: int = posmod(roundi(sudut / TAU * float(n)), n)
+		var titik: Vector2 = _poligon_empang[i]
+		var pos: Vector2 = (EMPANG_PUSAT + titik * 1.1).round()
+		_tambah_pemancing(pos, -titik.normalized(), false)
+
+
+func _tambah_pemancing(pos: Vector2, arah_air: Vector2, hansip: bool) -> void:
+	var p: Node2D = Node2D.new()
+	p.set_script(SCRIPT_PEMANCING)
+	p.position = pos
+	objek.add_child(p)
+	var tex: Texture2D = load("res://assets/karakter/npc/npc_%02d.png" % _rng.randi_range(1, JUMLAH_NPC_SHEET))
+	p.call("siapkan", tex, _rng.randi_range(0, 2), arah_air, hansip, _rng.randf_range(0.0, 10.0))
+	_tapak.append(Rect2(pos - Vector2(12, 24), Vector2(24, 28)))
+
+
+func _tambah_sprite(tex: Texture2D, pos: Vector2, skala: float) -> Sprite2D:
+	var sp: Sprite2D = Sprite2D.new()
+	sp.texture = tex
+	sp.scale = Vector2.ONE * skala
+	sp.offset = Vector2(0.0, -tex.get_height() / 2.0)
+	sp.position = pos
+	objek.add_child(sp)
+	if tex.resource_path.contains("balai_desa") or tex.resource_path.contains("pos_hansip"):
+		_tambah_cahaya(pos + Vector2(0.0, -tex.get_height() * skala * 0.6), "bangunan")
+	return sp
+
+
+func _buat_lampu_jalan() -> void:
+	var kurva: Curve2D = _kurva[0]
+	var d: float = JARAK_LAMPU / 2.0
+	var sisi: int = -1
+	while d < kurva.get_baked_length():
+		if _coba_pasang(TEX_LAMPU.resource_path, kurva, d, sisi, 1.0, 0) > 0.0:
+			_daftarkan_lampu_terakhir()
+		sisi = -sisi
+		d += JARAK_LAMPU
+
+
+func _daftarkan_lampu_terakhir(surya: bool = false) -> void:
+	var sp: Sprite2D = objek.get_child(objek.get_child_count() - 1) as Sprite2D
+	if surya:
+		sp.modulate = WARNA_LAMPU_SURYA
+	GameState.daftar_lampu(sp.position, surya)
+	_tambah_cahaya(sp.position + Vector2(0.0, -TEX_LAMPU.get_height() * 0.8), "surya" if surya else "jalan")
+
+
+## Dipanggil GameState saat membangun pos di RT i: pakai lahan cadangan yang ada di wilayah RT itu.
+func _pasang_pos(i: int) -> bool:
+	var wilayah: Rect2 = GameState.rt[i].wilayah
+	for pos in _pos_cadangan:
+		if wilayah.has_point(pos):
+			_pos_cadangan.erase(pos)
+			_tambah_sprite(load("res://assets/bangunan/pos_hansip.png"), pos, 1.0)
+			GameState.rt[i].posisi_pos = pos
+			_perbarui_langit()
+			return true
+	return false
+
+
+## Kamera CCTV kecil di atap/teras rumah titik buta.
+func _pasang_cctv(pos: Vector2, _kualitas: String) -> void:
+	var sp: Sprite2D = Sprite2D.new()
+	sp.texture = TEX_CCTV
+	sp.position = pos + Vector2(18.0, -2.0)
+	sp.offset = Vector2(0.0, -TEX_CCTV.get_height() / 2.0)
+	objek.add_child(sp)
+
+
+## Label nama usaha di atas rumahnya (lapisan penanda, tetap terang saat malam).
+func _atur_label_usaha() -> void:
+	var aktif: Array[int] = []
+	for u in GameState.usaha:
+		aktif.append(int(u["id"]))
+	for id: int in _label_usaha.keys():
+		if not aktif.has(id):
+			(_label_usaha[id] as Node).queue_free()
+			_label_usaha.erase(id)
+	for u in GameState.usaha:
+		if _label_usaha.has(int(u["id"])):
+			continue
+		var lbl: Label = Label.new()
+		lbl.text = u["nama"]
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.add_theme_color_override("font_color", Color("fff1c9"))
+		var latar: StyleBoxFlat = StyleBoxFlat.new()
+		latar.bg_color = Color(0.35, 0.2, 0.12, 0.85)
+		latar.set_content_margin_all(2)
+		lbl.add_theme_stylebox_override("normal", latar)
+		lbl.position = (u["pos"] as Vector2) + Vector2(-30.0, -96.0)
+		_lapisan_penanda.add_child(lbl)
+		_label_usaha[int(u["id"])] = lbl
+
+
+## Dipanggil GameState saat membeli lampu untuk RT i: cari tempat kosong di pinggir jalan RT itu.
+func _pasang_lampu_baru(i: int, surya: bool = false) -> bool:
+	var wilayah: Rect2 = GameState.rt[i].wilayah
+	for n in PERCOBAAN_LAMPU_BARU:
+		var idx: int = _rng.randi_range(0, _kurva.size() - 1)
+		var kurva: Curve2D = _kurva[idx]
+		var d: float = _rng.randf_range(20.0, kurva.get_baked_length() - 20.0)
+		if not wilayah.has_point(kurva.sample_baked(d)):
+			continue
+		if _coba_pasang(TEX_LAMPU.resource_path, kurva, d, -1 if _rng.randf() < 0.5 else 1, 1.0, idx) > 0.0:
+			_daftarkan_lampu_terakhir(surya)
+			_perbarui_langit()
+			return true
+	return false
+
+
+func _buat_rumah() -> void:
+	for idx in _kurva.size():
+		var kurva: Curve2D = _kurva[idx]
+		for sisi: int in [-1, 1]:
+			var d: float = 30.0
+			while d < kurva.get_baked_length() - 30.0:
+				if _rng.randf() < PELUANG_KEBUN_KOSONG:
+					d += _rng.randf_range(40.0, 90.0)
+					continue
+				var varian: int = VARIAN_RUMAH[_rng.randi_range(0, VARIAN_RUMAH.size() - 1)]
+				var path: String = "res://assets/bangunan/rumah_%d.png" % varian
+				var w: float = _coba_pasang(path, kurva, d, sisi, 1.0, idx, true)
+				if w > 0.0 and _rng.randf() < PELUANG_BARIS_KEDUA:
+					var path2: String = "res://assets/bangunan/rumah_%d.png" % VARIAN_RUMAH[_rng.randi_range(0, VARIAN_RUMAH.size() - 1)]
+					_coba_pasang(path2, kurva, d, sisi, 1.0, idx, true, JARAK_BARIS_KEDUA)
+				d += (w + _rng.randf_range(JARAK_RUMAH_MIN, JARAK_RUMAH_MAX)) if w > 0.0 else 16.0
+
+
+func _buat_pohon() -> void:
+	for i in PERCOBAAN_POHON:
+		var pos: Vector2 = Vector2(_rng.randf_range(20, UKURAN_PETA.x - 20), _rng.randf_range(40, UKURAN_PETA.y - 4)).round()
+		var jarak: float = _jarak_ke_jalan(pos)
+		if jarak < 24.0 or _rng.randf() > clampf(jarak / JARAK_POHON_PENUH, 0.08, 1.0):
+			continue
+		var tex: Texture2D = load("res://assets/properti/pohon_%02d.png" % POHON_DIPAKAI[_rng.randi_range(0, POHON_DIPAKAI.size() - 1)])
+		var w: float = tex.get_width()
+		var tapak: Rect2 = Rect2(pos.x - w * 0.25, pos.y - 10.0, w * 0.5, 10.0)
+		if not _kotak_bebas(tapak) or Geometry2D.is_point_in_polygon(pos - EMPANG_PUSAT, _skala_poligon(_poligon_empang, 1.35)):
+			continue
+		_tambah_sprite(tex, pos, 1.0)
+		_tapak.append(tapak)
+
+
+func _skala_poligon(poli: PackedVector2Array, s: float) -> PackedVector2Array:
+	var hasil: PackedVector2Array = PackedVector2Array()
+	for t in poli:
+		hasil.append(t * s)
+	return hasil
+
+
+func _buat_detail_rumput() -> void:
+	for i in JUMLAH_DETAIL_RUMPUT:
+		var pos: Vector2 = Vector2(_rng.randf_range(0, UKURAN_PETA.x), _rng.randf_range(0, UKURAN_PETA.y)).round()
+		if _jarak_ke_jalan(pos) < 6.0 or Geometry2D.is_point_in_polygon(pos - EMPANG_PUSAT, _skala_poligon(_poligon_empang, 1.3)):
+			continue
+		var detail: Sprite2D = Sprite2D.new()
+		detail.texture = load("res://assets/tanah/desa/rumput_detail_%d.png" % _rng.randi_range(1, 6))
+		detail.position = pos
+		tanah.add_child(detail)
+
+
+# ---------------------------------------------------------------- warga
+
+func _atur_jumlah_warga(langsung: bool) -> void:
+	_warga = _warga.filter(func(w: Node2D) -> bool: return is_instance_valid(w) and not w.get("pulang"))
+	var target: int = WARGA_MALAM if GameState.is_malam() else WARGA_SIANG
+	if _warga.size() > target:
+		var w: Node2D = _warga.pop_back()
+		w.call("suruh_pulang")
+	elif _warga.size() < target:
+		var jumlah: int = (target - _warga.size()) if langsung else 1
+		for i in jumlah:
+			_munculkan_warga()
+
+
+## Hansip tampil di peta hanya saat malam, sesuai tugas: Jaga Pos berdiri di pos,
+## Keliling menyusuri gang, Ketuk Tiang menyusuri jalan desa (tempat lampu/tiang).
+func _atur_hansip() -> void:
+	_malam_tampil = GameState.is_malam()
+	for h in GameState.hansip:
+		var tampil: bool = (_malam_tampil and h.bisa_ronda()) or h.sedang_dispatch()
+		var mode: int = MODE_DISPATCH if h.sedang_dispatch() else h.tugas + h.rt * 10
+		var ada: bool = _sosok_hansip.has(h) and is_instance_valid(_sosok_hansip[h])
+		if ada and (not tampil or _tugas_tampil[h] != mode):
+			_sosok_hansip[h].call("suruh_pulang")
+			_sosok_hansip.erase(h)
+			ada = false
+		if tampil and not ada:
+			var idx: int = _jalan_rt(h.rt) if h.tugas == Hansip.Tugas.KELILING else 0
+			var kurva: Curve2D = _kurva[idx]
+			var w: Node2D = Node2D.new()
+			w.set_script(SCRIPT_WARGA)
+			objek.add_child(w)
+			var tex: Texture2D = load("res://assets/karakter/npc/npc_%02d.png" % h.lembar_sprite)
+			w.call("siapkan", tex, h.kulit, kurva, _rng.randf_range(0.0, kurva.get_baked_length()), float(JALAN[idx]["lebar"]))
+			w.call("jadikan_hansip", h.tugas == Hansip.Tugas.JAGA_POS)
+			if mode == MODE_DISPATCH:
+				w.set("dikendalikan", true)
+				w.position = h.posisi
+			elif h.tugas == Hansip.Tugas.JAGA_POS:
+				w.position = GameState.rt[h.rt].posisi_pos + Vector2(_rng.randf_range(-24.0, 24.0), 14.0)
+			_sosok_hansip[h] = w
+			_tugas_tampil[h] = mode
+
+
+## Posisi hansip: yang dikirim digerakkan GameState (sosok mengikuti), yang lain sebaliknya.
+func _sinkron_hansip() -> void:
+	for h in GameState.hansip:
+		var ada: bool = _sosok_hansip.has(h) and is_instance_valid(_sosok_hansip[h])
+		if h.sedang_dispatch():
+			if ada:
+				var sosok: Node2D = _sosok_hansip[h]
+				if h.kendaraan >= 0 and not sosok.call("sedang_berkendara"):
+					sosok.call("pakai_kendaraan", TEX_KENDARAAN[GameState.nama_kendaraan(h)])
+				var lama: Vector2 = sosok.position
+				sosok.call("ikuti", h.posisi)
+				# Kendaraan yang sedang melaju: warga di dekatnya menepi.
+				if h.kendaraan >= 0 and lama.distance_squared_to(h.posisi) > 0.01:
+					for w in _warga:
+						if is_instance_valid(w) and w.position.distance_to(h.posisi) < JARAK_MENEPI:
+							w.call("menepi")
+		elif ada:
+			h.posisi = _sosok_hansip[h].position
+		else:
+			h.posisi = GameState.rt[h.rt].pusat()
+
+
+## Gang acak yang titik tengahnya ada di wilayah RT (rute ronda keliling).
+func _jalan_rt(i: int) -> int:
+	var pilihan: Array[int] = []
+	for j in range(1, _kurva.size()):
+		var tengah: Vector2 = _kurva[j].sample_baked(_kurva[j].get_baked_length() / 2.0)
+		if GameState.rt[i].wilayah.has_point(tengah):
+			pilihan.append(j)
+	return pilihan.pick_random() if not pilihan.is_empty() else 0
+
+
+func _atur_penanda() -> void:
+	for l: Laporan in _penanda.keys():
+		if not GameState.laporan_aktif.has(l):
+			_penanda[l].queue_free()
+			_penanda.erase(l)
+	for l in GameState.laporan_aktif:
+		if _penanda.has(l):
+			continue
+		var p: Node2D = Node2D.new()
+		p.position = l.lokasi_tampil
+		if not l.pasti():
+			var cincin: Line2D = Line2D.new()
+			var titik: PackedVector2Array = PackedVector2Array()
+			for i in 33:
+				titik.append(Vector2.from_angle(TAU * i / 32.0) * l.radius_perkiraan)
+			cincin.points = titik
+			cincin.width = 2.0
+			cincin.default_color = WARNA_PERKIRAAN
+			p.add_child(cincin)
+		var ikon: Sprite2D = Sprite2D.new()
+		ikon.texture = TEX_PENANDA
+		var s: float = TINGGI_PENANDA / TEX_PENANDA.get_height()
+		ikon.scale = Vector2(s, s)
+		ikon.offset = Vector2(0.0, -TEX_PENANDA.get_height() / 2.0)
+		p.add_child(ikon)
+		var lbl: Label = Label.new()
+		lbl.name = "Waktu"
+		lbl.position = Vector2(-40.0, -TINGGI_PENANDA - 20.0)
+		lbl.size = Vector2(80.0, 18.0)
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.add_theme_font_size_override("font_size", 12)
+		lbl.add_theme_constant_override("outline_size", 4)
+		lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+		p.add_child(lbl)
+		_lapisan_penanda.add_child(p)
+		_penanda[l] = p
+		var tw: Tween = ikon.create_tween().set_loops()
+		tw.tween_property(ikon, "position:y", -4.0, 0.4)
+		tw.tween_property(ikon, "position:y", 0.0, 0.4)
+
+
+func _munculkan_warga() -> void:
+	var idx: int = _rng.randi_range(0, _kurva.size() - 1)
+	var kurva: Curve2D = _kurva[idx]
+	var w: Node2D = Node2D.new()
+	w.set_script(SCRIPT_WARGA)
+	objek.add_child(w)
+	var tex: Texture2D = _tex_npc[_rng.randi_range(0, _tex_npc.size() - 1)]
+	w.call("siapkan", tex, _rng.randi_range(0, 2), kurva, _rng.randf_range(0.0, kurva.get_baked_length()), float(JALAN[idx]["lebar"]))
+	_warga.append(w)
+
+
+# ---------------------------------------------------------------- cahaya & langit
+
+func _tambah_cahaya(pos: Vector2, jenis: String) -> void:
+	var grad: Gradient = Gradient.new()
+	grad.set_color(0, Color(1.0, 0.9, 0.6, 1.0))
+	grad.set_color(1, Color(1.0, 0.9, 0.6, 0.0))
+	var tex: GradientTexture2D = GradientTexture2D.new()
+	tex.gradient = grad
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(0.5, 0.0)
+	tex.width = 128
+	tex.height = 128
+	var lampu: PointLight2D = PointLight2D.new()
+	lampu.texture = tex
+	lampu.texture_scale = RADIUS_LAMPU
+	lampu.energy = ENERGI_LAMPU
+	lampu.position = pos
+	add_child(lampu)
+	_lampu.append(lampu)
+	_lampu_jenis.append(jenis)
+
+
+func _buat_gradasi_langit() -> void:
+	_gradasi_langit = Gradient.new()
+	_gradasi_langit.offsets = PackedFloat32Array([0.0, 4.5 / 24.0, 6.0 / 24.0, 7.0 / 24.0, 17.0 / 24.0, 19.0 / 24.0, 21.0 / 24.0, 22.0 / 24.0, 1.0])
+	_gradasi_langit.colors = PackedColorArray([
+		WARNA_MALAM, WARNA_MALAM, Color(0.85, 0.75, 0.75), Color.WHITE, Color.WHITE,
+		Color(1.0, 0.8, 0.65), Color(0.45, 0.42, 0.6), WARNA_MALAM, WARNA_MALAM,
+	])
+
+
+func _perbarui_langit() -> void:
+	var langit: Color = _gradasi_langit.sample(GameState.menit / 1440.0)
+	if GameState.listrik_padam:
+		langit = langit.lerp(WARNA_MALAM_PADAM, 0.6)
+	cahaya_malam.color = langit
+	var nyala: bool = GameState.jam() >= 18 or GameState.jam() < 6
+	# Saat padam: lampu surya tetap; RT berdaya genset menyala penuh; RT teplok redup; sisanya mati.
+	for i in _lampu.size():
+		var r: RT = GameState.rt[GameState.rt_di(_lampu[i].position)]
+		var padam: bool = GameState.listrik_padam
+		var teplok: bool = padam and r.teplok and not r.berdaya and _lampu_jenis[i] == "jalan"
+		var hidup: bool = not padam or _lampu_jenis[i] == "surya" or r.berdaya or teplok
+		_lampu[i].enabled = nyala and hidup
+		_lampu[i].energy = ENERGI_TEPLOK if teplok else ENERGI_LAMPU

@@ -1,0 +1,231 @@
+extends CanvasLayer
+## HUD mode Kades (REFERENSI-UI.md §1): kartu desa, Bar Maling, jam & kecepatan, uang, navigasi bawah.
+
+const NAV: Array[String] = ["Dispatch", "Hansip", "Kendaraan", "Bangun", "Keuangan", "Misi", "Warga", "Laporan", "Pengaturan"]
+const WARNA_TEKS: Color = Color(1.0, 0.96, 0.86)
+const WARNA_GARIS: Color = Color(0.2, 0.12, 0.08)
+const UKURAN_FONT: int = 16
+const GARIS_FONT: int = 5
+const REDUP: Color = Color(0.55, 0.55, 0.55)
+const BAR_MALING_BAHAYA: float = 80.0
+const LAMA_TOAST: float = 4.0
+const LAMA_KEJADIAN: float = 6.0
+const KEJADIAN_MAKS: int = 5
+const WARNA_TOMBOL: Color = Color("8f5a3c")
+const WARNA_TOMBOL_TEPI: Color = Color("5f3a28")
+const WARNA_TOMBOL_SOROT: Color = Color("a56b48")
+const WARNA_TOMBOL_TEKAN: Color = Color("704430")
+const WARNA_TOMBOL_MATI: Color = Color("5a4a42")
+const SCENE_PANEL: PackedScene = preload("res://scenes/ui/panel.tscn")
+const LAYER_HUD: int = 5
+const TEX_NOTIF_MALING: Texture2D = preload("res://assets/ui/notif/maling.png")
+const TEX_NOTIF_PADAM: Texture2D = preload("res://assets/ui/notif/mati_listrik.png")
+const PANEL_NAV: Dictionary[int, String] = {
+	0: "res://scripts/ui/panel_dispatch.gd",
+	1: "res://scripts/ui/panel_hansip.gd",
+	2: "res://scripts/ui/panel_kendaraan.gd",
+	3: "res://scripts/ui/panel_bangun.gd",
+	6: "res://scripts/ui/panel_warga.gd",
+	4: "res://scripts/ui/panel_keuangan.gd",
+}
+
+var _panel_nav: Dictionary[int, PanelDasar] = {}
+var _laporan: PanelDasar
+var _jeda_otomatis: bool = false
+
+@onready var akar: Control = $Akar
+@onready var tombol_kecepatan: Dictionary[int, TextureButton] = {
+	0: %TombolJeda, 1: %Tombol1x, 2: %Tombol2x, 4: %Tombol4x,
+}
+
+var _waktu_toast: float = 0.0
+
+
+func _ready() -> void:
+	akar.theme = _buat_tema()
+	%NamaDesa.text = GameState.nama_desa
+	layer = LAYER_HUD   # di atas penanda peta (layer 1)
+	_perbarui_status()
+	GameState.bangunan_berubah.connect(_perbarui_status)
+	GameState.listrik_berubah.connect(func(_p: bool) -> void: _perbarui_waktu())
+	for k: int in tombol_kecepatan:
+		tombol_kecepatan[k].pressed.connect(GameState.set_kecepatan.bind(k))
+	_buat_nav()
+	for i: int in PANEL_NAV:
+		_panel_nav[i] = _buat_panel(PANEL_NAV[i])
+	_laporan = _buat_panel("res://scripts/ui/laporan_pagi.gd")
+	GameState.waktu_berubah.connect(_perbarui_waktu)
+	GameState.kecepatan_berubah.connect(_perbarui_kecepatan)
+	GameState.uang_berubah.connect(_perbarui_uang)
+	GameState.kejadian.connect(_tambah_kejadian)
+	GameState.laporan_baru.connect(_laporan_masuk)
+	_panel_nav[0].ditutup.connect(_dispatch_ditutup)
+	_perbarui_waktu()
+	_perbarui_kecepatan(GameState.kecepatan)
+	_perbarui_uang()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--panel="):
+			_tekan_nav.call_deferred(int(arg.trim_prefix("--panel=")) - 1)
+
+
+func _process(delta: float) -> void:
+	if _waktu_toast > 0.0:
+		_waktu_toast -= delta
+		%Toast.visible = _waktu_toast > 0.0
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var kunci: InputEventKey = event as InputEventKey
+	if not kunci or not kunci.pressed or kunci.echo:
+		return
+	if kunci.physical_keycode == KEY_SPACE:
+		if not _laporan.visible:
+			GameState.set_kecepatan(1 if GameState.kecepatan == 0 else 0)
+	elif kunci.physical_keycode >= KEY_1 and kunci.physical_keycode <= KEY_9:
+		_tekan_nav(kunci.physical_keycode - KEY_1)
+
+
+func _buat_tema() -> Theme:
+	var tema: Theme = Theme.new()
+	tema.default_font_size = UKURAN_FONT
+	tema.set_color("font_color", "Label", WARNA_TEKS)
+	tema.set_color("font_outline_color", "Label", WARNA_GARIS)
+	tema.set_constant("outline_size", "Label", GARIS_FONT)
+	for jenis in ["Button", "OptionButton"]:
+		tema.set_stylebox("normal", jenis, _gaya_tombol(WARNA_TOMBOL))
+		tema.set_stylebox("hover", jenis, _gaya_tombol(WARNA_TOMBOL_SOROT))
+		tema.set_stylebox("pressed", jenis, _gaya_tombol(WARNA_TOMBOL_TEKAN))
+		tema.set_stylebox("disabled", jenis, _gaya_tombol(WARNA_TOMBOL_MATI))
+		tema.set_color("font_color", jenis, WARNA_TEKS)
+		tema.set_color("font_disabled_color", jenis, Color(WARNA_TEKS, 0.45))
+		tema.set_font_size("font_size", jenis, 14)
+	tema.set_color("font_color", "TooltipLabel", WARNA_TEKS)
+	return tema
+
+
+func _gaya_tombol(warna: Color) -> StyleBoxFlat:
+	var g: StyleBoxFlat = StyleBoxFlat.new()
+	g.bg_color = warna
+	g.border_color = WARNA_TOMBOL_TEPI
+	g.set_border_width_all(2)
+	g.shadow_color = Color(0, 0, 0, 0.35)
+	g.shadow_size = 0
+	g.shadow_offset = Vector2(2, 2)
+	g.content_margin_left = 10
+	g.content_margin_right = 10
+	g.content_margin_top = 4
+	g.content_margin_bottom = 4
+	return g
+
+
+func _buat_panel(path_script: String) -> PanelDasar:
+	var p: NinePatchRect = SCENE_PANEL.instantiate()
+	p.set_script(load(path_script))
+	akar.add_child(p)
+	return p as PanelDasar
+
+
+func _tekan_nav(i: int) -> void:
+	if _laporan.visible:
+		return
+	if not _panel_nav.has(i):
+		_tambah_kejadian("%s: segera hadir." % NAV[i], false)
+		return
+	var buka: bool = not _panel_nav[i].visible
+	for p: PanelDasar in _panel_nav.values():
+		p.visible = false
+	if buka:
+		_panel_nav[i].buka()
+
+
+## Fitur "prank" (GDD §24.3): di 1x laporan menghentikan game & membuka Dispatch;
+## di 2x/4x hanya muncul di daftar kejadian dan penanda peta.
+func _laporan_masuk(_l: Laporan) -> void:
+	if GameState.kecepatan != 1 or _laporan.visible:
+		return
+	GameState.set_kecepatan(0)
+	_jeda_otomatis = true
+	for p: PanelDasar in _panel_nav.values():
+		p.visible = false
+	_panel_nav[0].buka()
+
+
+func _dispatch_ditutup() -> void:
+	if _jeda_otomatis and GameState.kecepatan == 0:
+		GameState.set_kecepatan(1)
+	_jeda_otomatis = false
+
+
+func _tambah_kejadian(teks: String, bahaya: bool) -> void:
+	var l: Label = Label.new()
+	l.text = teks
+	l.add_theme_font_size_override("font_size", 14)
+	if bahaya:
+		l.add_theme_color_override("font_color", Color("ff9a80"))
+	%Kejadian.add_child(l)
+	%Kejadian.move_child(l, 0)
+	while %Kejadian.get_child_count() > KEJADIAN_MAKS:
+		%Kejadian.get_child(%Kejadian.get_child_count() - 1).free()
+	var tw: Tween = l.create_tween()
+	tw.tween_interval(LAMA_KEJADIAN)
+	tw.tween_property(l, "modulate:a", 0.0, 1.0)
+	tw.tween_callback(l.queue_free)
+
+
+func _buat_nav() -> void:
+	var contoh: TextureButton = %NavBawah.get_child(0)
+	for i in NAV.size():
+		var tombol: TextureButton = contoh if i == 0 else contoh.duplicate()
+		tombol.name = "Tombol%s" % NAV[i]
+		(tombol.get_node("Label") as Label).text = "%d %s" % [i + 1, NAV[i]]
+		tombol.tooltip_text = "%s (tombol %d)" % [NAV[i], i + 1]
+		if i > 0:
+			%NavBawah.add_child(tombol)
+	for i in %NavBawah.get_child_count():
+		(%NavBawah.get_child(i) as TextureButton).pressed.connect(_tekan_nav.bind(i))
+
+
+func _perbarui_waktu() -> void:
+	%Tanggal.text = GameState.teks_tanggal()
+	var j: int = GameState.jam()
+	var fase: String = "Malam" if GameState.is_malam() else ("Pagi" if j < 10 else ("Siang" if j < 15 else "Sore"))
+	%Jam.text = "%s %s" % [GameState.teks_jam(), fase]
+	var r: RT = GameState.rt_terawan()
+	%BarMaling.value = r.bar
+	if GameState.listrik_padam:
+		%JudulMaling.text = "MATI LISTRIK · sisa %d mnt · Bar terkunci" % int(GameState.sisa_padam)
+		%Notif.texture = TEX_NOTIF_PADAM
+	else:
+		%JudulMaling.text = "Bar Maling %s %d · rata %d" % [r.nama(), int(r.bar), int(GameState.bar_rata())]
+		%Notif.texture = TEX_NOTIF_MALING
+	%Notif.visible = GameState.listrik_padam or r.bar >= BAR_MALING_BAHAYA
+	var info: PackedStringArray = PackedStringArray()
+	for x in GameState.rt:
+		info.append("%s: Bar %d · peluang maling %d%% per 30 mnt%s" % [x.nama(), int(x.bar),
+			int(GameState.peluang_maling(x) * GameState.bobot_maling_rt() * 100.0), "" if x.ada_pos else " · TANPA POS"])
+	($Akar/PanelMaling as Control).tooltip_text = "\n".join(info)
+
+
+func _perbarui_status() -> void:
+	%StatusDesa.text = "%s · Balai Lv%d · %d RT" % [GameState.status_desa(), GameState.level_balai, GameState.rt.size()]
+
+
+func _perbarui_kecepatan(k: int) -> void:
+	for kunci: int in tombol_kecepatan:
+		tombol_kecepatan[kunci].modulate = Color.WHITE if kunci == k else REDUP
+
+
+func _perbarui_uang() -> void:
+	%NilaiAnggaran.text = _rupiah(GameState.anggaran_pembangunan)
+	%NilaiKas.text = _rupiah(GameState.kas_operasional)
+	%BarPercaya.value = GameState.kepercayaan
+	%NilaiPercaya.text = str(int(GameState.kepercayaan))
+
+
+func _rupiah(n: int) -> String:
+	var s: String = str(absi(n))
+	var hasil: String = ""
+	while s.length() > 3:
+		hasil = "." + s.substr(s.length() - 3) + hasil
+		s = s.substr(0, s.length() - 3)
+	return "%sRp %s%s" % ["-" if n < 0 else "", s, hasil]

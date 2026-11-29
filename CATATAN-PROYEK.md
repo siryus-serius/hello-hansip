@@ -8,7 +8,32 @@ Game top-down 2D. Pak Hansip ronda malam 22:00–05:00 menjaga kampung dari mali
 Engine: **Godot 4.7** (diuji di 4.7.2) (GDScript, renderer GL Compatibility). Lokasi: `D:\claude\projek hansip`.
 
 ## Status saat ini
-Prototipe jalan (dites headless + screenshot, tanpa error). Semua grafis digambar pakai `_draw()`, belum ada sprite/suara.
+**Mode Kades (scene utama `scenes/desa.tscn`)** — tahap 1 MVP: peta 2400x1600. Jalan = kurva Line2D (jalan desa + 5 gang, titik di const `JALAN`), rumah ditempatkan otomatis berjajar rapat di pinggir jalan + baris kedua, tiap rumah punya pekarangan berpagar kayu/semak dengan gerbang ke jalan; pohon makin rapat ke pinggir; empang bentuk bebas (shader air) + pemancingan (dermaga, saung, pemancing warga & hansip bertopi hijau, `pemancing.gd`); warga berjalan di jalan (`warga.gd`, Tiny Neighbours, 34 siang / 4 malam); lampu & siang/malam; kamera (WASD/seret klik kanan/scroll zoom 1–4). Semua angka di const atas `desa.gd`.
+HUD `scenes/ui/hud.tscn` (bisa diedit di editor): kartu desa, Bar Maling + peluang, jam/tanggal + Jeda/1x/2x/4x (Spasi = jeda), uang 2 kantong + kepercayaan, nav bawah 1–9 (tombol/angka; 2 Hansip & 5 Keuangan sudah jalan), feed kejadian kiri.
+Panel: `scenes/ui/panel.tscn` + `scripts/ui/panel_dasar.gd` (PanelDasar) → `panel_hansip.gd`, `panel_keuangan.gd`, `laporan_pagi.gd` (jeda otomatis 05:00, tombol Mulai Hari).
+**Sistem hansip** (`scripts/data/hansip.gd`, class Hansip): tugas Jaga Pos/Keliling/Ketuk Tiang/Libur (efek Bar & lelah GDD §4.1), kelelahan (capek/ngantuk/ketiduran/tumbang), stres (tertekan/ngedumel/protes/mogok), kopi (efek ½, ¼), gorengan, combo ngopi di pos, catur (siang), tidur 05:00 (ronda = ½ pemulihan), kerja 4 hari beruntun = stres.
+Autoload `GameState`: waktu GDD §24, tiap jam malam efek tugas, tiap 30 menit cek maling (peluang Bar) → tertangkap patroli (deteksi per tugas, sementara sebelum dispatch) atau kecurian; keuangan 05:00 (iuran, gaji, listrik, perawatan, gaji telat, kas minus 3 hari, Dana Desa tiap awal bulan), beli supply.
+Uji cepat simulasi: `godot --headless --path . -s res://tools/uji_simulasi.gd` (5 hari, cetak laporan).
+**Balancing (disetel dari GDD)**: Ketuk Tiang −5/jam & lelah +6 (GDD −8/+3 terlalu kuat), Bar naik +8/jam (GDD 6), tidur setelah ronda 60%.
+**Dispatch** (GDD §4.3–4.7): maling datang ke rumah (`GameState.lokasi_rumah`, diisi peta) → ketahuan patroli (kartu, lokasi pasti) / laporan warga (tunda 30–120 mnt, area perkiraan, peluang lapor naik dgn kepercayaan) / tidak ketahuan (kecurian ketahuan pagi). Alarm palsu 6%/30 mnt. Panel Dispatch (nav 1): centang hansip, ETA, peluang tim, kirim/abaikan; hansip berjalan di peta (`warga.gd` mode dikendalikan), sisir area 15 mnt kalau perkiraan. Di 1x laporan menjeda game & membuka Dispatch; 2x/4x hanya feed (prank). Penanda laporan di CanvasLayer terpisah (tetap terang malam). Data: `scripts/data/laporan.gd`.
+Peta jalan sekarang **grid lurus kotak-kotak** (const `JALAN`, 9 ruas) + tambal simpang otomatis. Uji: `--laporan` memunculkan 1 laporan, `--padam` memicu mati listrik.
+**RT** (`scripts/data/rt.gd`, GDD §25): 2 RT (barat/timur, `RT_WILAYAH`), Bar Maling per RT (laju = dasar × kepadatan rumah × redaman lampu + penalti tanpa pos), maling dicek per RT, patroli hanya RT-nya; hansip punya RT (pilih di panel Hansip); Jaga Pos dibatasi kapasitas pos. HUD menampilkan RT terawan + rata-rata (tooltip semua RT).
+**Bangun** (nav 4, `panel_bangun.gd`, GDD §26): upgrade Balai Lv1–6 (tabel plafon di const GameState, syarat anggaran + status desa; Lv3+ butuh Berkembang = ±250 KK → menunggu warga pindahan), bangun Pos Kamling RT 02 (lahan disisihkan `POS_CADANGAN` di peta), upgrade level pos (kapasitas & efek Jaga Pos), pasang lampu jalan (ditempatkan otomatis di RT).
+**Rekrut** (panel Hansip): 3 calon, ganti tiap 3 hari / pasang pengumuman Rp5.000, rekrut Rp20.000, maks dari level balai.
+**Mati listrik** (GDD §4.2): dijadwalkan 17:00 (15%, maks 1×/7 hari, kadang ada pengumuman), 1–3 jam; semua Bar RT 100 terkunci, lampu mati, peta lebih gelap; kartu "Pasang Teplok" per RT di Dispatch (1 minyak tanah, beli di Keuangan) → RT terbuka, lampu redup menyala. Genset menyusul (butuh Balai Lv3).
+Balancing terbaru: bobot maling/RT 0.35, kecurian −1,5 kepercayaan & stres hanya hansip RT itu.
+**Fitur s/d Balai Lv4** (revisi 4, `BALAI_LEVEL_MAKS = 4`; Lv5–6 menyusul):
+- Pertumbuhan: Indeks Keamanan (rata-rata 7 hari) & Kemakmuran; pengajuan warga pindahan (terima/tolak) → KK naik → status desa (pencapaian, tidak turun): Berkembang 250 KK & percaya 50; Maju 600 KK & 3 usaha. RT dibagi ulang 2 → 4 → 6 (`RT_PARTISI`), lahan pos disisihkan (`POS_KANDIDAT`).
+- Usaha warga (panel Warga, nav 7): 10 jenis kecil/menengah/besar, syarat indeks + level balai, retribusi, efek khusus, kepuasan → bisa tutup. Label nama usaha di peta.
+- CCTV (Lv3 Analog Bekas/Analog, Lv4 IP HD) dipasang di titik buta RT; DVR per pos (Lv3) / NVR Posko (Lv4); tugas baru **Jaga Monitor**; tanpa operator = hanya rekaman (laporan pagi). Laporan sumber CCTV = lokasi pasti setelah jeda perangkat.
+- Kendaraan (panel Kendaraan, nav 3): Onthel (Lv1), Motor Bebek (Lv3), Motor Trail (Lv4); dipakai otomatis saat dispatch; hansip melaju **lewat jalan** (graf AStar2D dari ruas jalan, `_rute` di desa.gd); **warga menepi** saat kendaraan lewat (`warga.gd: menepi()`).
+- Genset Kecil (Lv3), Sedang & Panel Surya (Lv4): saat padam, daya dibagi ke RT (pos 2 + ½ lampu + CCTV); genset manual dinyalakan hansip (kartu Dispatch), surya otomatis. Lampu surya (Lv4) tetap menyala saat padam.
+- Healing per level (catur, pijat Lv2, mancing & voli Lv3, nonton bola Lv4); pangkat Senior (Lv3, 5 keberhasilan, +10% efektivitas).
+- Kepercayaan: ketuk tiang +0,15/jam, malam tanpa kecurian +2, simpati harian +0,5 ke arah 50. Pindah dana Kas Operasional → Anggaran Pembangunan (panel Keuangan).
+- Uji: `tools/uji_pertumbuhan.gd` (bot sampai Lv4: tercapai hari ke-24), `--uji-lv4 [--ikuti]` untuk screenshot.
+Prototipe lama (pemain = hansip) tetap di `scenes/main.tscn` → nanti mode blusukan.
+Screenshot uji: `godot --path . -- --jam=23 --screenshot=C:/.../x.png` (contoh di `_sumber/screenshot/`).
+Aset: lihat `assets/INDEX.md`.
 
 ## Struktur file
 | File | Isi |
@@ -90,3 +115,5 @@ caveman, godot-gdscript, godot-nodes-scenes, systematic-debugging, verification-
 
 ## Log sesi
 - **27 Nov 2026**: prototipe dibuat; skill GitHub diaudit & dipasang; catatan ini dibuat; GDD v0.1 dirancang.
+- **29 Nov 2026**: aset dirapikan ke `assets/` (dikecilkan ke skala asli, latar hijau UI dihapus), asli di `_sumber/` (.gdignore). Tambah tileset pixeljad + shader air. Mode Kades tahap 1 dibuat (peta, waktu, HUD). Revisi 1: peta organik (jalan kurva, rumah rapat berpagar), empang + pemancingan, warga berjalan. Screenshot uji: argumen `--jam= --zoom= --kamera=x,y --panel=N --screenshot=`. Revisi 2: sistem hansip + manajemen sumber daya (panel Hansip, Keuangan, Laporan Pagi), hansip tampil di peta saat malam. Keputusan: seragam digambar manual tim; jalan & bangunan tumbuh otomatis dari warga pindahan → dikerjakan nanti. Revisi 3: dispatch, jalan grid, RT, bangun/upgrade, rekrut, mati listrik.
+**Belum dikerjakan (GDD)**: Balai Lv5–6 (Ruang Kontrol, PTZ/Solar CCTV, mobil siaga, genset besar ATS), kontrak keamanan usaha, solar genset & isi ulang, level kendaraan Lv2–3, jalan batu & musim hujan, bangunan/jalan tumbuh otomatis di peta, Kepala Hansip & korupsi, misi, event desa, Perdes, Rapat Evaluasi, Maling Buronan, simpan/muat game, menu utama, suara.
