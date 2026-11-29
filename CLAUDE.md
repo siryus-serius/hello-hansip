@@ -9,6 +9,8 @@
 - Konstanta gameplay di atas script sebagai `const` agar mudah di-tuning.
 - Edit kecil saja; jangan tulis ulang file utuh kecuali diminta.
 - Jangan sentuh folder `.godot/` dan `skills-github/`.
+- **Aset**: baca `assets/INDEX.md` saja, jangan buka gambar/`*.import` kecuali perlu. `_sumber/` = file asli (abaikan).
+- Godot tidak ada di PATH: `C:/Users/siryu/Downloads/app/Godot_v4.7.2-stable_win64.exe/Godot_v4.7.2-stable_win64_console.exe` (jalankan via Bash).
 
 ## Verifikasi (wajib sebelum bilang selesai)
 ```bash
