@@ -3,7 +3,7 @@ extends VBoxContainer
 ## (kirim hansip saran), Buka (panel Dispatch), Tutup. Kartu hilang sendiri setelah laporan ditangani.
 ## Fitur "prank" (GDD §24.3): di 2x/4x kartu hanya tampil sebentar (30 menit game) lalu hilang.
 
-signal minta_buka_dispatch
+signal minta_buka_dispatch(l: Laporan)
 
 const TEX_MALING: Texture2D = preload("res://assets/ui/notif/maling.png")
 const TEX_PADAM: Texture2D = preload("res://assets/ui/notif/mati_listrik.png")
@@ -63,7 +63,7 @@ func _tambah(l: Laporan) -> void:
 	kol.add_child(tombol_baris)
 	var kirim: Button = _tombol("Dispatch", func() -> void: _dispatch(l))
 	tombol_baris.add_child(kirim)
-	tombol_baris.add_child(_tombol("Buka", func() -> void: minta_buka_dispatch.emit()))
+	tombol_baris.add_child(_tombol("Buka", func() -> void: minta_buka_dispatch.emit(l)))
 	tombol_baris.add_child(_tombol("x", func() -> void: _hapus(l)))
 	_kartu[l] = {"node": p, "detail": detail, "tombol": kirim, "sisa_tampil": MENIT_TAMPIL_CEPAT, "selesai": false}
 	_isi_detail(l)
@@ -128,7 +128,7 @@ func _perbarui_waktu() -> void:
 		var k: Dictionary = _kartu[l]
 		if k["selesai"]:
 			continue
-		if GameState.kecepatan > 1 and not GameState.mode_santai:
+		if GameState.kecepatan > 1 and not bool(Pengaturan.ambil("mode_santai")):
 			k["sisa_tampil"] = float(k["sisa_tampil"]) - lewat
 			if float(k["sisa_tampil"]) <= 0.0:
 				_hapus(l)

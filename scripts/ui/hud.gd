@@ -35,9 +35,30 @@ const PANEL_NAV: Dictionary[int, String] = {
 	6: "res://scripts/ui/panel_warga.gd",
 	4: "res://scripts/ui/panel_keuangan.gd",
 	5: "res://scripts/ui/panel_misi.gd",
+	7: "res://scripts/ui/panel_laporan.gd",
 	8: "res://scripts/ui/panel_pengaturan.gd",
 }
+const NAV_DISPATCH: int = 0
+const NAV_HANSIP: int = 1
+const NAV_WARGA: int = 6
+const NAV_LAPORAN: int = 7
 const NAV_MISI: int = 5
+## Ikon tombol navigasi (urutan = NAV). Teks diambil dari NAV.
+const IKON_NAV: Array[String] = [
+	"res://assets/ui/notif/maling.png", "res://assets/karakter/potret_01.png", "res://assets/kendaraan/motor_bebek.png",
+	"res://assets/bangunan/pos_hansip.png", "res://assets/ui/trait/penghasilan.png", "res://assets/ui/emote/exclamation.png",
+	"res://assets/karakter/potret_pedagang_1.png", "res://assets/ui/tombol/statistik.png", "res://assets/ui/tombol/pengaturan.png",
+]
+const TINGGI_NAV: float = 60.0
+const SCRIPT_TOMBOL_NAV: GDScript = preload("res://scripts/ui/tombol_nav.gd")
+const SCRIPT_KALAH: GDScript = preload("res://scripts/ui/layar_kalah.gd")
+const SCRIPT_KONSOL: GDScript = preload("res://scripts/ui/konsol_cheat.gd")
+## Tombol kecepatan HUD: nilai kecepatan → label (lihat GameState.PILIHAN_KECEPATAN).
+const LABEL_KECEPATAN: Dictionary[int, String] = {3: "3x", 8: "8x"}
+# Efek "angin" saat dipercepat: garis-garis melintas layar, makin cepat makin banyak.
+const JUMLAH_GARIS_ANGIN: int = 18
+const KEC_GARIS_ANGIN: float = 900.0     # px/detik pada 8x
+const WARNA_GARIS_ANGIN: Color = Color(1.0, 1.0, 1.0, 0.14)
 const LAMA_NOTIF_MISI: float = 7.0       # detik kartu "Misi baru" tampil
 const NOTIF_MISI_Y: float = 88.0         # tepat di bawah kotak jam, di atas panel (panel mulai y 160)
 const NOTIF_MISI_MAKS: int = 1           # kartu terbaru menggantikan yang lama (daftar lengkap di tab Misi)
@@ -47,10 +68,14 @@ var _panel_nav: Dictionary[int, PanelDasar] = {}
 var _laporan: PanelDasar
 var _jeda_otomatis: bool = false
 var _wadah_notif_misi: VBoxContainer
+var _tombol_nav: Array[TombolNav] = []
+var _lapisan_angin: Control
+var _garis_angin: Array[Line2D] = []
+var _label_cepat: Label
 
 @onready var akar: Control = $Akar
 @onready var tombol_kecepatan: Dictionary[int, TextureButton] = {
-	0: %TombolJeda, 1: %Tombol1x, 2: %Tombol2x, 4: %Tombol4x,
+	0: %TombolJeda, 1: %Tombol1x, 3: %Tombol2x, 8: %Tombol4x,
 }
 
 var _waktu_toast: float = 0.0
@@ -65,6 +90,10 @@ func _ready() -> void:
 	GameState.listrik_berubah.connect(func(_p: bool) -> void: _perbarui_waktu())
 	for k: int in tombol_kecepatan:
 		tombol_kecepatan[k].pressed.connect(GameState.set_kecepatan.bind(k))
+		if LABEL_KECEPATAN.has(k):
+			(tombol_kecepatan[k].get_node("Label") as Label).text = LABEL_KECEPATAN[k]
+			tombol_kecepatan[k].tooltip_text = tr("Kecepatan %s") % LABEL_KECEPATAN[k]
+	_buat_efek_angin()
 	_buat_nav()
 	var notif: VBoxContainer = VBoxContainer.new()
 	notif.set_script(SCRIPT_NOTIFIKASI)
@@ -87,7 +116,15 @@ func _ready() -> void:
 	_profil.connect("minta_buka_panel_hansip", func() -> void: _tekan_nav(1))
 	for i: int in PANEL_NAV:
 		_panel_nav[i] = _buat_panel(PANEL_NAV[i])
+		_panel_nav[i].ditutup.connect(_perbarui_nav)
 	_laporan = _buat_panel("res://scripts/ui/laporan_pagi.gd")
+	_panel_nav[NAV_LAPORAN].ditutup.connect(_dispatch_ditutup)
+	for s: Signal in [GameState.laporan_berubah, GameState.warga_berubah, GameState.hansip_berubah]:
+		s.connect(_perbarui_nav)
+	GameState.game_over.connect(_game_over)
+	var konsol: CanvasLayer = CanvasLayer.new()
+	konsol.set_script(SCRIPT_KONSOL)
+	add_child(konsol)
 	GameState.waktu_berubah.connect(_perbarui_waktu)
 	GameState.kecepatan_berubah.connect(_perbarui_kecepatan)
 	GameState.uang_berubah.connect(_perbarui_uang)
@@ -107,6 +144,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_gerakkan_angin(delta)
 	if _waktu_toast > 0.0:
 		_waktu_toast -= delta
 		%Toast.visible = _waktu_toast > 0.0
@@ -176,12 +214,16 @@ func _tekan_nav(i: int) -> void:
 		p.visible = false
 	if buka:
 		_panel_nav[i].buka()
+	_perbarui_nav()
 
 
-## Fitur "prank" (GDD §24.3): di 1x laporan menghentikan game & menampilkan kartu notifikasi
-## (tombol Dispatch langsung). Di 2x/4x kartu hanya tampil sebentar tanpa jeda. Auto dispatch = tanpa jeda.
+## Fitur "prank" (GDD §24.3): di 1x laporan menghentikan game & menampilkan kartu notifikasi (tombol Dispatch
+## langsung; tombol Buka → tab Dispatch / Laporan warga). Di 3x/8x kartu hanya tampil sebentar tanpa jeda,
+## kecuali Mode Santai. Bisa dimatikan di Pengaturan ("Jeda otomatis"). Auto dispatch = tanpa jeda.
 func _laporan_masuk(_l: Laporan) -> void:
-	var jeda: bool = GameState.kecepatan == 1 or (GameState.mode_santai and GameState.kecepatan > 1)
+	_perbarui_nav()
+	var jeda: bool = (GameState.kecepatan == 1 and bool(Pengaturan.ambil("jeda_laporan"))) \
+		or (GameState.kecepatan > 1 and bool(Pengaturan.ambil("mode_santai")))
 	if not jeda or _laporan.visible or (GameState.auto_dispatch and GameState.bisa_auto_dispatch()):
 		return
 	GameState.set_kecepatan(0)
@@ -197,10 +239,22 @@ func profil_terbuka() -> Hansip:
 	return _profil.get("hansip") if _profil.visible else null
 
 
-func _buka_dispatch() -> void:
+## Tombol "Buka" di kartu notifikasi: laporan warga → tab Laporan, lainnya → tab Dispatch.
+func _buka_dispatch(l: Laporan = null) -> void:
 	for p: PanelDasar in _panel_nav.values():
 		p.visible = false
-	_panel_nav[0].buka()
+	var warga: bool = l != null and l.tugas == "maling" and l.sumber == Laporan.Sumber.WARGA
+	_panel_nav[NAV_LAPORAN if warga else NAV_DISPATCH].buka()
+	_perbarui_nav()
+
+
+func _game_over(alasan: String) -> void:
+	for p: PanelDasar in _panel_nav.values():
+		p.visible = false
+	var layar: CanvasLayer = CanvasLayer.new()
+	layar.set_script(SCRIPT_KALAH)
+	layar.set("alasan", alasan)
+	add_child(layar)
 
 
 ## Notif misi Balai Desa: kartu di atas tengah layar (suara dari Audio), tombol Lihat membuka tab Misi.
@@ -217,6 +271,11 @@ func _buat_wadah_notif_misi() -> void:
 
 
 func _misi_masuk(l: Laporan) -> void:
+	_perbarui_nav()
+	if _panel_nav[NAV_MISI].visible:
+		_panel_nav[NAV_MISI].segarkan()
+	if not bool(Pengaturan.ambil("notif_misi")):
+		return
 	var k: PanelContainer = PanelContainer.new()
 	var gaya: StyleBoxFlat = _gaya_tombol(WARNA_TOMBOL_TEKAN)
 	gaya.border_color = WARNA_NOTIF_MISI_TEPI
@@ -254,8 +313,6 @@ func _misi_masuk(l: Laporan) -> void:
 	tw.tween_interval(LAMA_NOTIF_MISI)
 	tw.tween_property(k, "modulate:a", 0.0, 0.6)
 	tw.tween_callback(k.queue_free)
-	if _panel_nav[NAV_MISI].visible:
-		_panel_nav[NAV_MISI].segarkan()
 
 
 func _dispatch_ditutup() -> void:
@@ -282,17 +339,101 @@ func _tambah_kejadian(teks: String, bahaya: bool) -> void:
 	tw.tween_callback(l.queue_free)
 
 
+## Navigasi bawah bergambar (TombolNav): ikon + nama pendek + badge pintasan & jumlah.
 func _buat_nav() -> void:
-	var contoh: TextureButton = %NavBawah.get_child(0)
+	for c in %NavBawah.get_children():
+		c.free()
+	%NavBawah.offset_top = -TINGGI_NAV - 8.0
 	for i in NAV.size():
-		var tombol: TextureButton = contoh if i == 0 else contoh.duplicate()
+		var tombol: TombolNav = SCRIPT_TOMBOL_NAV.new()
 		tombol.name = "Tombol%s" % NAV[i]
-		(tombol.get_node("Label") as Label).text = "%d %s" % [i + 1, tr(NAV[i])]
-		tombol.tooltip_text = tr("%s (tombol %d)") % [tr(NAV[i]), i + 1]
-		if i > 0:
-			%NavBawah.add_child(tombol)
-	for i in %NavBawah.get_child_count():
-		(%NavBawah.get_child(i) as TextureButton).pressed.connect(_tekan_nav.bind(i))
+		tombol.siapkan(i + 1, tr(NAV[i]), _ikon_nav(i))
+		tombol.pressed.connect(_tekan_nav.bind(i))
+		%NavBawah.add_child(tombol)
+		_tombol_nav.append(tombol)
+	_perbarui_nav.call_deferred()
+
+
+## Ikon: papan maling & emote dipotong bagian pentingnya saja.
+func _ikon_nav(i: int) -> Texture2D:
+	var tex: Texture2D = load(IKON_NAV[i])
+	var potong: Rect2 = Rect2()
+	if IKON_NAV[i].ends_with("notif/maling.png"):
+		potong = Rect2(0, 0, tex.get_width(), tex.get_width())   # papan tanpa tiang
+	elif IKON_NAV[i].contains("/emote/"):
+		potong = Rect2(48, 0, 16, 16)                            # frame terakhir emote
+	if potong.size == Vector2.ZERO:
+		return tex
+	var a: AtlasTexture = AtlasTexture.new()
+	a.atlas = tex
+	a.region = potong
+	return a
+
+
+## Badge jumlah & sorot panel yang terbuka.
+func _perbarui_nav() -> void:
+	if _tombol_nav.is_empty():
+		return
+	var dispatch: int = 0
+	var warga_lapor: int = 0
+	for l in GameState.laporan_aktif:
+		if l.status != Laporan.Status.MASUK:
+			continue
+		if l.tugas == "maling" and l.sumber == Laporan.Sumber.WARGA:
+			warga_lapor += 1
+		else:
+			dispatch += 1
+	var misi: int = GameState.misi_aktif.filter(func(m: Laporan) -> bool: return m.status == Laporan.Status.MASUK).size()
+	var hansip_masalah: int = GameState.hansip.filter(func(h: Hansip) -> bool: return h.tumbang or h.sisa_mogok > 0).size()
+	_tombol_nav[NAV_DISPATCH].set_jumlah(dispatch)
+	_tombol_nav[NAV_LAPORAN].set_jumlah(warga_lapor)
+	_tombol_nav[NAV_MISI].set_jumlah(misi)
+	_tombol_nav[NAV_HANSIP].set_jumlah(hansip_masalah)
+	_tombol_nav[NAV_WARGA].set_jumlah(GameState.pengajuan_pindah.size() + GameState.pengajuan_usaha.size())
+	for i in _tombol_nav.size():
+		_tombol_nav[i].set_aktif(_panel_nav.has(i) and _panel_nav[i].visible)
+
+
+# ---------------------------------------------------------------- efek kecepatan
+
+func _buat_efek_angin() -> void:
+	_lapisan_angin = Control.new()
+	_lapisan_angin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_lapisan_angin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lapisan_angin.visible = false
+	akar.add_child(_lapisan_angin)
+	akar.move_child(_lapisan_angin, 0)   # di belakang kotak HUD
+	var layar: Vector2 = get_viewport().get_visible_rect().size
+	for i in JUMLAH_GARIS_ANGIN:
+		var g: Line2D = Line2D.new()
+		var panjang: float = randf_range(60.0, 180.0)
+		g.points = PackedVector2Array([Vector2.ZERO, Vector2(panjang, 0)])
+		g.width = randf_range(1.0, 2.5)
+		g.default_color = WARNA_GARIS_ANGIN
+		g.position = Vector2(randf_range(0, layar.x), randf_range(90, layar.y - 90))
+		_lapisan_angin.add_child(g)
+		_garis_angin.append(g)
+	_label_cepat = Label.new()
+	_label_cepat.add_theme_font_size_override("font_size", 18)
+	_label_cepat.add_theme_color_override("font_color", Color("ffd27a"))
+	_label_cepat.position = Vector2(layar.x / 2.0 - 30.0, 84.0)
+	_lapisan_angin.add_child(_label_cepat)
+	var denyut: Tween = _label_cepat.create_tween().set_loops()
+	denyut.tween_property(_label_cepat, "modulate:a", 0.35, 0.35)
+	denyut.tween_property(_label_cepat, "modulate:a", 1.0, 0.35)
+
+
+func _gerakkan_angin(delta: float) -> void:
+	if not _lapisan_angin.visible:
+		return
+	var layar: Vector2 = get_viewport().get_visible_rect().size
+	var kec: float = KEC_GARIS_ANGIN * float(GameState.kecepatan) / 8.0
+	for i in _garis_angin.size():
+		var g: Line2D = _garis_angin[i]
+		g.visible = i < int(JUMLAH_GARIS_ANGIN * GameState.kecepatan / 8.0) + 4
+		g.position.x -= kec * delta * (0.7 + 0.03 * i)
+		if g.position.x < -200.0:
+			g.position = Vector2(layar.x + randf_range(0, 200), randf_range(90, layar.y - 90))
 
 
 func _perbarui_waktu() -> void:
@@ -317,12 +458,21 @@ func _perbarui_waktu() -> void:
 
 
 func _perbarui_status() -> void:
-	%StatusDesa.text = tr("%s · Balai Lv%d · %d RT") % [GameState.status_desa(), GameState.level_balai, GameState.rt.size()]
+	%StatusDesa.text = tr("%s · Balai Lv%d · %d RT") % [tr(GameState.status_desa()), GameState.level_balai, GameState.rt.size()]
 
 
 func _perbarui_kecepatan(k: int) -> void:
 	for kunci: int in tombol_kecepatan:
 		tombol_kecepatan[kunci].modulate = Color.WHITE if kunci == k else REDUP
+		if kunci == k and k > 0:   # tombol yang dipilih memantul
+			var t: TextureButton = tombol_kecepatan[kunci]
+			t.pivot_offset = t.size / 2.0
+			var tw: Tween = t.create_tween()
+			tw.tween_property(t, "scale", Vector2.ONE * 1.25, 0.08)
+			tw.tween_property(t, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK)
+	if _lapisan_angin:
+		_lapisan_angin.visible = k > 1
+		_label_cepat.text = ">> %dx" % k
 
 
 func _perbarui_uang() -> void:

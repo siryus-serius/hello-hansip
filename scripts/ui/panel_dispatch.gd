@@ -102,8 +102,15 @@ func _judul() -> String:
 	return tr("Dispatch")
 
 
+## Dispatch: laporan patroli, CCTV & tugas mati listrik. Laporan warga ada di tab Laporan (panel_laporan.gd).
 func _daftar() -> Array[Laporan]:
-	return GameState.laporan_aktif
+	var hasil: Array[Laporan] = []
+	hasil.assign(GameState.laporan_aktif.filter(func(l: Laporan) -> bool: return not adalah_laporan_warga(l)))
+	return hasil
+
+
+static func adalah_laporan_warga(l: Laporan) -> bool:
+	return l.tugas == "maling" and l.sumber == Laporan.Sumber.WARGA
 
 
 ## Auto Dispatch & Peralatan Dispatch hanya di panel Dispatch (panel Misi menimpa jadi false).

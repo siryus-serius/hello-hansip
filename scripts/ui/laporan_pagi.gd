@@ -36,6 +36,8 @@ func _tampilkan(r: Dictionary) -> void:
 		int(GameState.indeks_keamanan()), int(GameState.indeks_kemakmuran())])
 	if int(r.get("bonus", 0)) > 0:
 		baris.append(tr("Bonus dispatch semalam: +%s (sudah masuk Kas Operasional).") % rupiah(int(r["bonus"])))
+	if int(r.get("bumdes", 0)) > 0:
+		baris.append(tr("BUMDes menyetor +%s ke Kas Operasional.") % rupiah(int(r["bumdes"])))
 	if int(r["dana_desa"]) > 0:
 		baris.append(tr("Dana Desa masuk: +%s ke Anggaran Pembangunan.") % rupiah(r["dana_desa"]))
 	baris.append(tr("Kas Operasional sekarang %s · Kepercayaan %d") % [rupiah(r["kas"]), int(r["kepercayaan"])])

@@ -35,7 +35,6 @@ func _process(_d: float) -> bool:
 			gs.angkat_kepala(gs.hansip[0])
 			gs.beli_upgrade("ht")
 			gs.korupsi_total = 7000
-			gs.mode_santai = true
 			_harap = _ringkas(gs)
 			print("pos RT02 dibangun: ", ok_pos, " · lampu dibeli: ", ok_lampu)
 			print("simpan: ", gs.simpan_ke_slot(SLOT_UJI))
@@ -78,4 +77,4 @@ func _ringkas(gs: Node) -> Dictionary:
 		# data Kepala Hansip, korupsi, peralatan dispatch, pengaturan
 		"kepala": gs.kepala.nama if gs.kepala else "-", "stat_kepala": gs.kepala.stat if gs.kepala else {},
 		"trait_kepala": gs.kepala.trait_kepala if gs.kepala else [], "kejujuran": gs.kepala.kejujuran if gs.kepala else -1,
-		"ht": gs.upgrade["ht"], "korupsi": gs.korupsi_total, "santai": gs.mode_santai}
+		"ht": gs.upgrade["ht"], "korupsi": gs.korupsi_total}

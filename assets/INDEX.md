@@ -60,3 +60,6 @@ BitcountSingle.ttf — font UI utama (project setting `gui/theme/custom_font`), 
 
 ## ui/logo/
 hello_hansip 452x135 (logo game, pixel art, menu skala 1.7) · terra_interactive 1200x381 (splash, filter Linear; asli 5096 px di `_sumber/logo/`)
+
+## lang/
+Terjemahan Inggris: inti.csv (GameState & data), panel.csv (panel 1–8), menu.csv (menu, HUD, tutorial), ui2.csv (pengaturan, ekonomi, kalah). Kunci = teks Indonesia. Glosarium: lang/GLOSARIUM.md.
