@@ -50,3 +50,13 @@ tombol/ panah_kiri/kanan, latar, latar_upgrade, kontrol, waktu_jeda/main/cepat/l
 panel/ karakter, kustom_karakter, template, game_over
 emote/ angry, evil, exclamation, happy, heart, heartbreak, interrogation, sad, star, surprised — 64x16 (strip 4 frame 16x16)
 sheet/ koleksi_1 (panel, bar, tombol), koleksi_2 (ikon notif, ikon trait, ikon media) — belum dipotong
+
+## audio/ (diputar lewat autoload `Audio`, lihat `autoload/audio.gd`)
+musik/: menu_utama.wav (belum dipakai, menunggu menu utama) · gameplay.wav (scene desa) · game_over.wav (belum dipakai)
+sfx/: ui_hover, ui_klik (otomatis semua tombol) · laporan_warga (laporan sumber warga) · dispatch_laporan (laporan patroli/CCTV) · dispatch_berangkat · dispatch_berhasil · dispatch_gagal
+
+## font/
+BitcountSingle.ttf — font UI utama (project setting `gui/theme/custom_font`), OFL 1.1 (OFL.txt)
+
+## ui/logo/
+hello_hansip 452x135 (logo game, pixel art, menu skala 1.7) · terra_interactive 1200x381 (splash, filter Linear; asli 5096 px di `_sumber/logo/`)

@@ -54,6 +54,9 @@ func label(teks: String, ukuran: int = 15, warna: Color = Color(1, 0.96, 0.86)) 
 	l.text = teks
 	l.add_theme_font_size_override("font_size", ukuran)
 	l.add_theme_color_override("font_color", warna)
+	# Bungkus teks agar tidak keluar dari kartu/panel (font Bitcount lebar).
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return l
 
 

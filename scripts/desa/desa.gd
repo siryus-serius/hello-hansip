@@ -4,13 +4,14 @@ extends Node2D
 ## warga berjalan di jalan. Argumen uji (setelah "--"): --jam=22  --screenshot=C:/path/x.png  --zoom=1
 
 const UKURAN_PETA: Vector2 = Vector2(2400, 1600)
-const BIJI_ACAK: int = 7
+# Seed peta ada di GameState.biji_dunia (acak tiap start; kunci dengan argumen --seed=N).
 
 const TEX_RUMPUT: Texture2D = preload("res://assets/tanah/desa/rumput.png")
 const TEX_JALAN: Texture2D = preload("res://assets/jalan/tanah_lurus.png")
 const TEX_LAMPU: Texture2D = preload("res://assets/properti/lampu_jalan.png")
 const SHADER_AIR: Shader = preload("res://assets/shader/pixel_water.gdshader")
 const SCRIPT_WARGA: GDScript = preload("res://scripts/desa/warga.gd")
+const SCRIPT_TUTORIAL: GDScript = preload("res://scripts/ui/tutorial.gd")
 
 # Jalan grid lurus (kotak-kotak). Indeks 0 = jalan desa utama, sisanya gang. Ujung di luar peta = tembus.
 const JALAN: Array[Dictionary] = [
@@ -34,6 +35,14 @@ const TEX_PENANDA: Texture2D = preload("res://assets/ui/notif/maling.png")
 const TINGGI_PENANDA: float = 40.0
 const WARNA_PERKIRAAN: Color = Color(1.0, 0.55, 0.3, 0.8)
 const MODE_DISPATCH: int = 100
+const WARNA_PENANDA_MISI: Color = Color(1.0, 0.85, 0.35)   # penanda misi Balai Desa (kuning)
+# Massa protes di depan balai (misi gagal)
+const TEX_EMOTE_MARAH: Texture2D = preload("res://assets/ui/emote/angry.png")
+const MASSA_PER_BARIS: int = 8
+const MASSA_JARAK: float = 18.0          # jarak antar orang dalam baris
+const MASSA_JARAK_BARIS: float = 14.0
+const MASSA_DEPAN: float = 14.0          # jarak baris pertama dari tapak balai (ke arah jalan)
+const KEC_MASSA: float = 40.0            # px per detik (× kecepatan game)
 
 # Empang (bentuk bebas)
 const EMPANG_PUSAT: Vector2 = Vector2(1500, 1430)
@@ -130,6 +139,9 @@ var _tex_npc: Array[Texture2D] = []
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _timer_warga: float = 0.0
 var _posisi_pos: Vector2 = Vector2.ZERO
+var _posisi_balai: Vector2 = Vector2.ZERO
+var _massa: Array[Node2D] = []          # warga protes di depan balai
+var _massa_tujuan: Array[Vector2] = []
 var _sosok_hansip: Dictionary[Hansip, Node2D] = {}
 var _tugas_tampil: Dictionary[Hansip, int] = {}
 var _malam_tampil: bool = false
@@ -138,21 +150,27 @@ var _lapisan_penanda: CanvasLayer
 var _nomor_rumah: Array[int] = []
 var _path_screenshot: String = ""
 var _frame: int = 0
+var _frame_screenshot: int = 90   # --tunggu=N (frame) sebelum screenshot
 
 
 func _ready() -> void:
-	_rng.seed = BIJI_ACAK
-	seed(BIJI_ACAK)
+	_rng.seed = GameState.biji_dunia
+	seed(GameState.biji_dunia)
 	_nomor_rumah.resize(JALAN.size())
 	_nomor_rumah.fill(0)
+	Audio.putar_musik("gameplay")
 	_baca_argumen()
 	_buat_tanah()
 	_buat_jalan()
 	_buat_empang()
 	_buat_pemancingan()
 	for b in BANGUNAN_TETAP:
-		if _tempel_di_jalan("res://assets/%s.png" % b[0], int(b[1]), float(b[2]), int(b[3]), float(b[4])) and b[0] == "bangunan/pos_hansip":
-			_posisi_pos = (objek.get_child(objek.get_child_count() - 1) as Node2D).position
+		if _tempel_di_jalan("res://assets/%s.png" % b[0], int(b[1]), float(b[2]), int(b[3]), float(b[4])):
+			var terpasang: Vector2 = (objek.get_child(objek.get_child_count() - 1) as Node2D).position
+			if b[0] == "bangunan/pos_hansip":
+				_posisi_pos = terpasang
+			elif b[0] == "bangunan/balai_desa":
+				_posisi_balai = terpasang
 	GameState.rt[0].posisi_pos = _posisi_pos
 	for c: Array in POS_KANDIDAT:
 		var j: int = c[0]
@@ -169,6 +187,11 @@ func _ready() -> void:
 	_buat_rumah()
 	_buat_pohon()
 	_buat_detail_rumput()
+	# Game dimuat: kembalikan state + bangunan buatan pemain. Game baru: catat jumlah lampu bawaan.
+	if GameState.ada_muatan():
+		GameState.terapkan_muatan(_pasang_pos_di, _pasang_lampu_di)
+	else:
+		GameState.jumlah_lampu_awal = GameState.jumlah_lampu()
 	for i in JUMLAH_NPC_SHEET:
 		_tex_npc.append(load("res://assets/karakter/npc/npc_%02d.png" % (i + 1)))
 	_buat_gradasi_langit()
@@ -200,6 +223,12 @@ func _ready() -> void:
 		GameState._buat_laporan.call_deferred("Maling Jemuran", GameState.lokasi_rumah[5], 70.0, Laporan.Sumber.WARGA, false)
 	if OS.get_cmdline_user_args().has("--uji-lv4"):
 		_uji_lv4.call_deferred()
+	# Tutorial sekali saja: diminta menu "Main Baru" (atau paksa dengan --tutorial).
+	if GameState.tutorial_diminta or OS.get_cmdline_user_args().has("--tutorial"):
+		var tut: CanvasLayer = CanvasLayer.new()
+		tut.set_script(SCRIPT_TUTORIAL)
+		tut.set("hud", $HUD)
+		add_child(tut)
 
 
 ## Uji visual: desa Lv4 berstatus Maju, beberapa usaha/CCTV/kendaraan, satu hansip dikirim naik motor.
@@ -235,17 +264,19 @@ func _process(delta: float) -> void:
 	if _timer_warga <= 0.0:
 		_timer_warga = SELANG_ATUR_WARGA
 		_atur_jumlah_warga(false)
+		_atur_massa()
 		if GameState.is_malam() != _malam_tampil:
 			_atur_hansip()
 	_sinkron_hansip()
+	_gerakkan_massa(delta * float(GameState.kecepatan))
 	if _ikuti_hansip:
 		kamera.position = GameState.hansip[0].posisi
 	for l: Laporan in _penanda:
 		var lbl: Label = _penanda[l].get_node("Waktu")
-		lbl.text = "%d mnt" % maxi(int(l.sisa_menit), 0) if l.status == Laporan.Status.MASUK else l.teks_status()
+		lbl.text = tr("%d mnt") % maxi(int(l.sisa_menit), 0) if l.status == Laporan.Status.MASUK else l.teks_status()
 	if not _path_screenshot.is_empty():
 		_frame += 1
-		if _frame == 90:
+		if _frame == _frame_screenshot:
 			get_viewport().get_texture().get_image().save_png(_path_screenshot)
 			get_tree().quit()
 
@@ -255,6 +286,12 @@ func _baca_argumen() -> void:
 		if arg.begins_with("--jam="):
 			GameState.menit = float(arg.trim_prefix("--jam=")) * 60.0
 			GameState.waktu_berubah.emit.call_deferred()
+		elif arg.begins_with("--misi="):   # uji: --misi=selokan|maling|gaduh|atap|makan|kebakaran
+			GameState.buat_misi.call_deferred(arg.trim_prefix("--misi="))
+		elif arg.begins_with("--tunggu="):
+			_frame_screenshot = int(arg.trim_prefix("--tunggu="))
+		elif arg.begins_with("--massa="):  # uji: --massa=10 (warga protes di depan balai)
+			GameState._ubah_massa.call_deferred(float(arg.trim_prefix("--massa=")))
 		elif arg.begins_with("--screenshot="):
 			_path_screenshot = arg.trim_prefix("--screenshot=")
 		elif arg.begins_with("--zoom="):
@@ -461,9 +498,11 @@ func _kotak_bebas(kotak: Rect2) -> bool:
 
 func _buat_empang() -> void:
 	var titik: PackedVector2Array = PackedVector2Array()
+	var fase_a: float = _rng.randf_range(0.0, TAU)   # bentuk empang beda tiap seed
+	var fase_b: float = _rng.randf_range(0.0, TAU)
 	for i in EMPANG_TITIK:
 		var sudut: float = TAU * float(i) / float(EMPANG_TITIK)
-		var goyang: float = 1.0 + 0.12 * sin(sudut * 3.0 + 1.3) + 0.07 * sin(sudut * 5.0 + 0.4) + _rng.randf_range(-0.03, 0.03)
+		var goyang: float = 1.0 + 0.12 * sin(sudut * 3.0 + fase_a) + 0.07 * sin(sudut * 5.0 + fase_b) + _rng.randf_range(-0.03, 0.03)
 		titik.append(Vector2(cos(sudut) * EMPANG_RADIUS.x, sin(sudut) * EMPANG_RADIUS.y) * goyang)
 	var lumpur: Polygon2D = Polygon2D.new()
 	var titik_tepi: PackedVector2Array = PackedVector2Array()
@@ -685,6 +724,21 @@ func _pasang_pos(i: int) -> bool:
 	return false
 
 
+## Muat game: pos buatan pemain di posisi tersimpan (lahan cadangannya dipakai).
+func _pasang_pos_di(pos: Vector2) -> void:
+	for c in _pos_cadangan:
+		if c.distance_to(pos) < 2.0:
+			_pos_cadangan.erase(c)
+			break
+	_tambah_sprite(load("res://assets/bangunan/pos_hansip.png"), pos, 1.0)
+
+
+## Muat game: lampu yang dibeli pemain di posisi tersimpan.
+func _pasang_lampu_di(pos: Vector2, surya: bool) -> void:
+	_tambah_sprite(TEX_LAMPU, pos, 1.0)
+	_daftarkan_lampu_terakhir(surya)
+
+
 ## Kamera CCTV kecil di atap/teras rumah titik buta.
 func _pasang_cctv(pos: Vector2, _kualitas: String) -> void:
 	var sp: Sprite2D = Sprite2D.new()
@@ -707,7 +761,7 @@ func _atur_label_usaha() -> void:
 		if _label_usaha.has(int(u["id"])):
 			continue
 		var lbl: Label = Label.new()
-		lbl.text = u["nama"]
+		lbl.text = tr(String(u["nama"]))
 		lbl.add_theme_font_size_override("font_size", 11)
 		lbl.add_theme_color_override("font_color", Color("fff1c9"))
 		var latar: StyleBoxFlat = StyleBoxFlat.new()
@@ -852,6 +906,52 @@ func _sinkron_hansip() -> void:
 			h.posisi = GameState.rt[h.rt].pusat()
 
 
+## Massa protes (misi gagal): tiap tick datang/pulang 1 orang sampai sama dengan GameState.jumlah_massa().
+## Mereka berjalan dari jalan desa ke halaman depan balai lalu berdiri; sebagian pasang emote marah.
+func _atur_massa() -> void:
+	var target: int = GameState.jumlah_massa()
+	if _massa.size() > target:
+		var w: Node2D = _massa.pop_back()
+		_massa_tujuan.pop_back()
+		w.call("suruh_pulang")
+	elif _massa.size() < target:
+		var kurva: Curve2D = _kurva[0]
+		var w: Node2D = Node2D.new()
+		w.set_script(SCRIPT_WARGA)
+		objek.add_child(w)
+		var asal: float = _rng.randf_range(0.0, kurva.get_baked_length())
+		w.call("siapkan", _tex_npc[_rng.randi_range(0, _tex_npc.size() - 1)], _rng.randi_range(0, 2), kurva, asal, float(JALAN[0]["lebar"]))
+		w.set("dikendalikan", true)
+		w.position = kurva.sample_baked(asal)
+		var i: int = _massa.size()
+		var kolom: int = i % MASSA_PER_BARIS
+		var baris: int = i / MASSA_PER_BARIS
+		var x: float = (float(kolom) - float(MASSA_PER_BARIS - 1) / 2.0) * MASSA_JARAK + (MASSA_JARAK / 2.0 if baris % 2 == 1 else 0.0)
+		var tujuan: Vector2 = _posisi_balai + Vector2(x + _rng.randf_range(-3.0, 3.0), MASSA_DEPAN + float(baris) * MASSA_JARAK_BARIS)
+		if i % 3 == 0:
+			var emote: Sprite2D = Sprite2D.new()
+			emote.texture = TEX_EMOTE_MARAH
+			emote.hframes = 4
+			emote.frame = 3   # frame terakhir = gelembung berisi wajah marah
+			emote.position = Vector2(0.0, -44.0)
+			emote.scale = Vector2.ONE * 1.5
+			w.add_child(emote)
+			var tw: Tween = emote.create_tween().set_loops()
+			tw.tween_property(emote, "position:y", -48.0, 0.5)
+			tw.tween_property(emote, "position:y", -44.0, 0.5)
+		_massa.append(w)
+		_massa_tujuan.append(tujuan)
+
+
+func _gerakkan_massa(dt: float) -> void:
+	if dt <= 0.0:
+		return
+	for i in _massa.size():
+		var w: Node2D = _massa[i]
+		if is_instance_valid(w):   # tetap dipanggil saat sudah sampai → animasi diam
+			w.call("ikuti", w.position.move_toward(_massa_tujuan[i], KEC_MASSA * dt))
+
+
 ## Gang acak yang titik tengahnya ada di wilayah RT (rute ronda keliling).
 func _jalan_rt(i: int) -> int:
 	var pilihan: Array[int] = []
@@ -863,11 +963,12 @@ func _jalan_rt(i: int) -> int:
 
 
 func _atur_penanda() -> void:
+	var semua: Array[Laporan] = GameState.laporan_aktif + GameState.misi_aktif
 	for l: Laporan in _penanda.keys():
-		if not GameState.laporan_aktif.has(l):
+		if not semua.has(l):
 			_penanda[l].queue_free()
 			_penanda.erase(l)
-	for l in GameState.laporan_aktif:
+	for l in semua:
 		if _penanda.has(l):
 			continue
 		var p: Node2D = Node2D.new()
@@ -886,6 +987,8 @@ func _atur_penanda() -> void:
 		var s: float = TINGGI_PENANDA / TEX_PENANDA.get_height()
 		ikon.scale = Vector2(s, s)
 		ikon.offset = Vector2(0.0, -TEX_PENANDA.get_height() / 2.0)
+		if l.adalah_misi():
+			ikon.modulate = WARNA_PENANDA_MISI
 		p.add_child(ikon)
 		var lbl: Label = Label.new()
 		lbl.name = "Waktu"
