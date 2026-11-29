@@ -58,7 +58,7 @@ func _tambah(l: Laporan) -> void:
 	var detail: Label = _label("", 12, WARNA_REDUP)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	kol.add_child(detail)
-	var tombol_baris: HBoxContainer = HBoxContainer.new()
+	var tombol_baris: HFlowContainer = HFlowContainer.new()   # tombol turun baris kalau tidak muat
 	tombol_baris.add_theme_constant_override("separation", 4)
 	kol.add_child(tombol_baris)
 	var kirim: Button = _tombol("Dispatch", func() -> void: _dispatch(l))

@@ -29,13 +29,20 @@ const PANEL_NAV: Dictionary[int, String] = {
 	2: "res://scripts/ui/panel_kendaraan.gd",
 	3: "res://scripts/ui/panel_bangun.gd",
 	6: "res://scripts/ui/panel_warga.gd",
-	8: "res://scripts/ui/panel_pengaturan.gd",
 	4: "res://scripts/ui/panel_keuangan.gd",
+	5: "res://scripts/ui/panel_misi.gd",
+	8: "res://scripts/ui/panel_pengaturan.gd",
 }
+const NAV_MISI: int = 5
+const LAMA_NOTIF_MISI: float = 7.0       # detik kartu "Misi baru" tampil
+const NOTIF_MISI_Y: float = 88.0         # tepat di bawah kotak jam, di atas panel (panel mulai y 160)
+const NOTIF_MISI_MAKS: int = 1           # kartu terbaru menggantikan yang lama (daftar lengkap di tab Misi)
+const WARNA_NOTIF_MISI_TEPI: Color = Color("ffd27a")
 
 var _panel_nav: Dictionary[int, PanelDasar] = {}
 var _laporan: PanelDasar
 var _jeda_otomatis: bool = false
+var _wadah_notif_misi: VBoxContainer
 
 @onready var akar: Control = $Akar
 @onready var tombol_kecepatan: Dictionary[int, TextureButton] = {
@@ -72,7 +79,11 @@ func _ready() -> void:
 	GameState.uang_berubah.connect(_perbarui_uang)
 	GameState.kejadian.connect(_tambah_kejadian)
 	GameState.laporan_baru.connect(_laporan_masuk)
+	GameState.misi_baru.connect(_misi_masuk)
 	_panel_nav[0].ditutup.connect(_dispatch_ditutup)
+	_buat_wadah_notif_misi()
+	%NamaDesa.tooltip_text = tr("Seed peta: %d") % GameState.biji_dunia
+	%NamaDesa.mouse_filter = Control.MOUSE_FILTER_PASS
 	_perbarui_waktu()
 	_perbarui_kecepatan(GameState.kecepatan)
 	_perbarui_uang()
@@ -144,7 +155,7 @@ func _tekan_nav(i: int) -> void:
 	if _laporan.visible:
 		return
 	if not _panel_nav.has(i):
-		_tambah_kejadian("%s: segera hadir." % NAV[i], false)
+		_tambah_kejadian(tr("%s: segera hadir.") % tr(NAV[i]), false)
 		return
 	var buka: bool = not _panel_nav[i].visible
 	for p: PanelDasar in _panel_nav.values():
@@ -169,6 +180,61 @@ func _buka_dispatch() -> void:
 	_panel_nav[0].buka()
 
 
+## Notif misi Balai Desa: kartu di atas tengah layar (suara dari Audio), tombol Lihat membuka tab Misi.
+## Tidak menjeda game.
+func _buat_wadah_notif_misi() -> void:
+	_wadah_notif_misi = VBoxContainer.new()
+	_wadah_notif_misi.anchor_left = 0.5
+	_wadah_notif_misi.anchor_right = 0.5
+	_wadah_notif_misi.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_wadah_notif_misi.offset_top = NOTIF_MISI_Y
+	_wadah_notif_misi.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wadah_notif_misi.add_theme_constant_override("separation", 6)
+	akar.add_child(_wadah_notif_misi)
+
+
+func _misi_masuk(l: Laporan) -> void:
+	var k: PanelContainer = PanelContainer.new()
+	var gaya: StyleBoxFlat = _gaya_tombol(WARNA_TOMBOL_TEKAN)
+	gaya.border_color = WARNA_NOTIF_MISI_TEPI
+	gaya.set_border_width_all(3)
+	gaya.set_content_margin_all(10)
+	k.add_theme_stylebox_override("panel", gaya)
+	var baris: HBoxContainer = HBoxContainer.new()
+	baris.add_theme_constant_override("separation", 12)
+	k.add_child(baris)
+	var teks: VBoxContainer = VBoxContainer.new()
+	baris.add_child(teks)
+	var judul: Label = Label.new()
+	judul.text = tr("MISI DARI BALAI DESA")
+	judul.add_theme_font_size_override("font_size", 13)
+	judul.add_theme_color_override("font_color", WARNA_NOTIF_MISI_TEPI)
+	teks.add_child(judul)
+	var isi: Label = Label.new()
+	isi.text = "%s · %s" % [tr(l.jenis), l.nama_tempat]
+	teks.add_child(isi)
+	var lihat: Button = Button.new()
+	lihat.text = tr("Lihat (%d)") % (NAV_MISI + 1)
+	lihat.focus_mode = Control.FOCUS_NONE
+	lihat.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lihat.pressed.connect(func() -> void:
+		if not _panel_nav[NAV_MISI].visible:
+			_tekan_nav(NAV_MISI)
+		k.queue_free())
+	baris.add_child(lihat)
+	_wadah_notif_misi.add_child(k)
+	while _wadah_notif_misi.get_child_count() > NOTIF_MISI_MAKS:
+		_wadah_notif_misi.get_child(0).free()
+	k.modulate.a = 0.0
+	var tw: Tween = k.create_tween()
+	tw.tween_property(k, "modulate:a", 1.0, 0.25)
+	tw.tween_interval(LAMA_NOTIF_MISI)
+	tw.tween_property(k, "modulate:a", 0.0, 0.6)
+	tw.tween_callback(k.queue_free)
+	if _panel_nav[NAV_MISI].visible:
+		_panel_nav[NAV_MISI].segarkan()
+
+
 func _dispatch_ditutup() -> void:
 	if _jeda_otomatis and GameState.kecepatan == 0:
 		GameState.set_kecepatan(1)
@@ -179,6 +245,8 @@ func _tambah_kejadian(teks: String, bahaya: bool) -> void:
 	var l: Label = Label.new()
 	l.text = teks
 	l.add_theme_font_size_override("font_size", 14)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = %Kejadian.size.x
 	if bahaya:
 		l.add_theme_color_override("font_color", Color("ff9a80"))
 	%Kejadian.add_child(l)
@@ -196,8 +264,8 @@ func _buat_nav() -> void:
 	for i in NAV.size():
 		var tombol: TextureButton = contoh if i == 0 else contoh.duplicate()
 		tombol.name = "Tombol%s" % NAV[i]
-		(tombol.get_node("Label") as Label).text = "%d %s" % [i + 1, NAV[i]]
-		tombol.tooltip_text = "%s (tombol %d)" % [NAV[i], i + 1]
+		(tombol.get_node("Label") as Label).text = "%d %s" % [i + 1, tr(NAV[i])]
+		tombol.tooltip_text = tr("%s (tombol %d)") % [tr(NAV[i]), i + 1]
 		if i > 0:
 			%NavBawah.add_child(tombol)
 	for i in %NavBawah.get_child_count():
@@ -207,26 +275,26 @@ func _buat_nav() -> void:
 func _perbarui_waktu() -> void:
 	%Tanggal.text = GameState.teks_tanggal()
 	var j: int = GameState.jam()
-	var fase: String = "Malam" if GameState.is_malam() else ("Pagi" if j < 10 else ("Siang" if j < 15 else "Sore"))
+	var fase: String = tr("Malam") if GameState.is_malam() else (tr("Pagi") if j < 10 else (tr("Siang") if j < 15 else tr("Sore")))
 	%Jam.text = "%s %s" % [GameState.teks_jam(), fase]
 	var r: RT = GameState.rt_terawan()
 	%BarMaling.value = r.bar
 	if GameState.listrik_padam:
-		%JudulMaling.text = "MATI LISTRIK · sisa %d mnt · Bar terkunci" % int(GameState.sisa_padam)
+		%JudulMaling.text = tr("MATI LISTRIK · sisa %d mnt · Bar terkunci") % int(GameState.sisa_padam)
 		%Notif.texture = TEX_NOTIF_PADAM
 	else:
-		%JudulMaling.text = "Bar Maling %s %d · rata %d" % [r.nama(), int(r.bar), int(GameState.bar_rata())]
+		%JudulMaling.text = tr("Bar Maling %s %d · rata %d") % [r.nama(), int(r.bar), int(GameState.bar_rata())]
 		%Notif.texture = TEX_NOTIF_MALING
 	%Notif.visible = GameState.listrik_padam or r.bar >= BAR_MALING_BAHAYA
 	var info: PackedStringArray = PackedStringArray()
 	for x in GameState.rt:
-		info.append("%s: Bar %d · peluang maling %d%% per 30 mnt%s" % [x.nama(), int(x.bar),
-			int(GameState.peluang_maling(x) * GameState.bobot_maling_rt() * 100.0), "" if x.ada_pos else " · TANPA POS"])
+		info.append(tr("%s: Bar %d · peluang maling %d%% per 30 mnt%s") % [x.nama(), int(x.bar),
+			int(GameState.peluang_maling(x) * GameState.bobot_maling_rt() * 100.0), "" if x.ada_pos else tr(" · TANPA POS")])
 	($Akar/PanelMaling as Control).tooltip_text = "\n".join(info)
 
 
 func _perbarui_status() -> void:
-	%StatusDesa.text = "%s · Balai Lv%d · %d RT" % [GameState.status_desa(), GameState.level_balai, GameState.rt.size()]
+	%StatusDesa.text = tr("%s · Balai Lv%d · %d RT") % [GameState.status_desa(), GameState.level_balai, GameState.rt.size()]
 
 
 func _perbarui_kecepatan(k: int) -> void:

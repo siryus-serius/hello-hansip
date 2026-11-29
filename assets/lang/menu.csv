@@ -1,0 +1,73 @@
+keys,en
+Pengaturan,Settings
+Main Baru,New Game
+Muat Game,Load Game
+Kredit,Credits
+Keluar,Quit
+Belum ada simpanan.,No saves yet.
+v0.1 prototipe,v0.1 prototype
+Bahasa,Language
+Musik,Music
+Efek suara,Sound effects
+Tampilkan tutorial lagi saat Main Baru,Show the tutorial again on New Game
+Tutup,Close
+Beri nama desamu,Name your village
+Nama ini akan dipakai sepanjang permainan.,You'll be stuck with this name for the whole game.
+Acak,Random
+Batal,Cancel
+Mulai!,Let's go!
+oleh Terra Interactive,by Terra Interactive
+TIM,TEAM
+ASET,ASSETS
+Dibuat dengan,Made with
+Terima kasih sudah bermain!,Thanks for playing!
+Simpan Game,Save Game
+Simpanan otomatis dibuat tiap laporan pagi (05:00). Laporan & misi yang sedang berjalan tidak ikut tersimpan.,An autosave is made at every Morning Report (05:00). Ongoing reports & missions are not saved.
+Simpan,Save
+Suara,Sound
+Bahasa bisa diganti di Pengaturan menu utama.,You can change the language in the main menu Settings.
+Kembali ke Menu Utama,Back to Main Menu
+Progres sejak simpanan terakhir akan hilang.,Progress since your last save will be lost.
+Otomatis,Autosave
+Slot %d,Slot %d
+Kosong,Empty
+Hari %d,Day %d
+Kendaraan,Vehicles
+Bangun,Build
+Keuangan,Finance
+Misi,Missions
+Warga,Residents
+Laporan,Reports
+Seed peta: %d,Map seed: %d
+%s: segera hadir.,%s: coming soon.
+MISI DARI BALAI DESA,MISSION FROM THE VILLAGE HALL
+Lihat (%d),View (%d)
+%s (tombol %d),%s (key %d)
+Malam,Night
+Pagi,Morning
+Siang,Noon
+Sore,Afternoon
+MATI LISTRIK · sisa %d mnt · Bar terkunci,BLACKOUT · %d min left · Meter locked
+Bar Maling %s %d · rata %d,Thief Meter %s %d · avg %d
+%s: Bar %d · peluang maling %d%% per 30 mnt%s,%s: Meter %d · thief chance %d%% per 30 min%s
+" · TANPA POS"," · NO POST"
+%s · Balai Lv%d · %d RT,%s · Hall Lv%d · %d RT
+Jeda (Spasi),Pause (Space)
+Kecepatan 1x,Speed 1x
+Kecepatan 2x,Speed 2x
+Kecepatan 4x,Speed 4x
+Pembangunan,Development
+Kas Operasional,Operating Cash
+Kepercayaan,Trust
+Laporan pagi,Morning Report
+Mas Joko · Hansip Senior,Mas Joko · Senior Hansip
+Lewati,Skip
+Lanjut >,Next >
+"Selamat datang, Pak Kades! Saya Joko, hansip paling senior di sini.\nTugas Bapak: jaga kampung dari maling, urus para hansip, dan bikin warga betah. Saya tunjukkan caranya, ya!","Welcome, Chief! I'm Joko, the most senior hansip around here.\nYour job: keep the village safe from thieves, look after the hansips, and keep the residents happy. Let me show you the ropes!"
+"Ini jam desa. Malam (22:00–05:00) waktunya ronda.\nAtur kecepatan waktu di sini, atau tekan Spasi untuk jeda.","This is the village clock. Night (22:00–05:00) is night patrol time.\nSet the game speed here, or press Space to pause."
+"Ini Bar Maling. Makin penuh, makin besar peluang maling datang.\nTurunkan dengan menugaskan hansip ronda keliling, ketuk tiang, atau jaga pos.","This is the Thief Meter. The fuller it gets, the more likely a thief shows up.\nBring it down by assigning hansips to Patrol Rounds, Pole Knocking, or Post Duty."
+"Uang desa ada dua kantong: Anggaran Pembangunan dan Kas Operasional.\nKepercayaan warga itu nyawa Bapak. Jangan sampai anjlok!","The village money lives in two pockets: the Development Budget and Operating Cash.\nResidents' Trust is your lifeline, Chief. Don't let it crash!"
+"Semua menu ada di bawah (tombol 1–9).\nDispatch (1) untuk laporan maling, Hansip (2) untuk atur tugas & istirahat, Misi (6) untuk permintaan dari Balai Desa.","All the menus are down below (keys 1–9).\nDispatch (1) for thief reports, Hansip (2) to manage duties & rest, Missions (6) for requests from the Village Hall."
+"Kalau ada misi atau laporan, akan ada bunyi dan kartu notifikasi.\nKalau misi gagal, warga berkumpul protes di depan Balai Desa dan kepercayaan turun pelan-pelan. Jangan dibiarkan!","When a mission or report comes in, you'll hear a sound and see a notification card.\nIf a mission fails, residents gather to protest in front of the Village Hall and Trust slowly drops. Don't let that happen!"
+"Geser peta pakai WASD atau seret klik kanan, zoom pakai scroll.\nSudah siap? Selamat bertugas, Pak Kades!","Move the map with WASD or right-click drag, zoom with the scroll wheel.\nReady? Good luck on duty, Chief!"
+%d mnt,%d min
