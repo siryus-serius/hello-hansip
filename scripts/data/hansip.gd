@@ -63,6 +63,24 @@ const SIFAT: Array[String] = ["Cekatan", "Penakut", "Tukang Tidur", "Jago Lobi W
 const BONUS_CEKATAN: float = 0.1
 const FAKTOR_TUKANG_TIDUR: float = 1.2
 
+# Kepala Hansip (GDD §14.5–14.6): stat 1–10, trait (terlihat), sifat tersembunyi & kejujuran (tidak terlihat).
+const STAT_KEPALA: Array[String] = ["kepemimpinan", "taktik", "pelatihan", "ketahanan", "wibawa"]
+const TRAIT_KEPALA: Dictionary[String, String] = {
+	"Mantan Tentara": "Taktik +2, tapi stres junior +10% (disiplin keras)",
+	"Bapak Kos": "Stres junior −15%, tapi kadang ada yang ketiduran",
+	"Tukang Ngopi": "Efek kopi untuk semua +30%",
+	"Jago Silat": "Peluang tangkap +20% kalau dia ikut dikirim",
+	"Galak": "Bar Maling naik 10% lebih lambat, stres junior +15%",
+	"Melek Teknologi": "Akurasi CCTV +15%",
+	"Mantan Maling Insaf": "Deteksi patroli +10%, warga agak curiga",
+	"Pelor": "Kadang ketiduran di pos 😴",
+	"Tukang Ngomel": "Laporan pagi lebih detail, stres junior +5%",
+}
+const SIFAT_TERSEMBUNYI: Array[String] = ["Serakah", "Loyal", "Pendendam", "Ambisius", "Tulus"]
+const FAKTOR_PELOR: float = 2.0
+const BONUS_JAGO_SILAT: float = 0.2
+const BONUS_TUKANG_NGOPI: float = 1.3
+
 var nama: String
 var skill: int = 30
 var sifat: String = ""
@@ -85,8 +103,45 @@ var rt: int = 0                      # indeks RT tempat bertugas (regu pos RT it
 var laporan: Laporan = null          # laporan yang sedang ditangani
 var pangkat: int = 0
 var xp: int = 0
-var kendaraan: int = -1              # indeks unit di GameState.kendaraan saat dispatch
+var kendaraan: int = -1              # indeks unit di _gs().kendaraan saat dispatch
 var rute: PackedVector2Array = []    # titik-titik jalan menuju lokasi laporan
+var tunda_berangkat: float = 0.0     # menit bersiap sebelum berangkat (dipercepat Radio HT)
+var stat: Dictionary[String, int] = {}       # stat kepala (terlihat)
+var trait_kepala: Array[String] = []         # trait kepala (terlihat)
+var kejujuran: int = 70                      # TERSEMBUNYI 0–100
+var sifat_rahasia: Array[String] = []        # TERSEMBUNYI
+var sisa_latihan: float = 0.0                # akumulasi aura Pelatihan → skill
+
+
+## Isi stat & trait calon kepala (dipanggil saat hansip dibuat). Skill tinggi → stat cenderung tinggi.
+func acak_profil_kepala() -> void:
+	var dasar: int = 2 + skill / 15
+	for s in STAT_KEPALA:
+		stat[s] = clampi(dasar + randi_range(-2, 3), 1, 10)
+	trait_kepala.clear()
+	var pool: Array[String] = []
+	pool.assign(TRAIT_KEPALA.keys())
+	pool.shuffle()
+	trait_kepala.assign(pool.slice(0, randi_range(1, 2)))
+	if trait_kepala.has("Mantan Tentara"):
+		stat["taktik"] = mini(stat["taktik"] + 2, 10)
+	sifat_rahasia.clear()
+	var rahasia: Array[String] = []
+	rahasia.assign(SIFAT_TERSEMBUNYI)
+	rahasia.shuffle()
+	sifat_rahasia.assign(rahasia.slice(0, randi_range(1, 2)))
+	if sifat_rahasia.has("Tulus") and sifat_rahasia.has("Serakah"):
+		sifat_rahasia.erase("Tulus")
+	kejujuran = randi_range(35, 100)
+	if sifat_rahasia.has("Serakah"):
+		kejujuran -= 35
+	if sifat_rahasia.has("Tulus"):
+		kejujuran += 20
+	kejujuran = clampi(kejujuran, 0, 100)
+
+
+func punya_trait(t: String) -> bool:
+	return trait_kepala.has(t)
 
 
 func bisa_ronda() -> bool:
@@ -102,7 +157,10 @@ func bisa_dikirim() -> bool:
 
 
 func peluang_tangkap() -> float:
-	return clampf(PELUANG_TANGKAP_DASAR * efektivitas(), 0.05, 0.9)
+	var p: float = PELUANG_TANGKAP_DASAR * efektivitas()
+	if _gs().kepala == self and punya_trait("Jago Silat"):
+		p += BONUS_JAGO_SILAT
+	return clampf(p, 0.05, 0.9)
 
 
 func selesai_dispatch(kejar: bool, gagal: bool) -> void:
@@ -168,13 +226,14 @@ func faktor_operator() -> float:
 func jalani_jam_ronda() -> float:
 	if not bisa_ronda() or sedang_dispatch():
 		return 0.0
-	ketiduran = kelelahan >= BATAS_NGANTUK and randf() < PELUANG_KETIDURAN_PER_JAM
+	var peluang_tidur: float = PELUANG_KETIDURAN_PER_JAM * (FAKTOR_PELOR if _gs().kepala == self and punya_trait("Pelor") else 1.0)
+	ketiduran = kelelahan >= BATAS_NGANTUK and randf() < peluang_tidur
 	if ketiduran:
 		return 0.0
-	var faktor: float = FAKTOR_TUKANG_TIDUR if sifat == "Tukang Tidur" else 1.0
+	var faktor: float = (FAKTOR_TUKANG_TIDUR if sifat == "Tukang Tidur" else 1.0) * _gs().faktor_lelah(self)
 	kelelahan = minf(kelelahan + LELAH_PER_JAM[tugas] * faktor, BATAS_TUMBANG)
 	if kelelahan >= BATAS_LELAH_STRES:
-		stres = minf(stres + STRES_LELAH_PER_JAM, BATAS_MOGOK)
+		tambah_stres(STRES_LELAH_PER_JAM)
 	if kelelahan >= BATAS_TUMBANG:
 		tumbang = true
 	return BAR_PER_JAM[tugas] * efektivitas()
@@ -183,12 +242,12 @@ func jalani_jam_ronda() -> float:
 func peluang_deteksi() -> float:
 	if not bisa_ronda() or ketiduran or sedang_dispatch():
 		return 0.0
-	return DETEKSI_PER_TUGAS[tugas] * efektivitas()
+	return DETEKSI_PER_TUGAS[tugas] * efektivitas() * _gs().faktor_deteksi()
 
 
 func minum_kopi() -> void:
 	kopi_malam_ini += 1
-	var efek: float = KOPI_EFEK / pow(2.0, float(kopi_malam_ini - 1))
+	var efek: float = KOPI_EFEK / pow(2.0, float(kopi_malam_ini - 1)) * _gs().faktor_kopi()
 	if tugas == Tugas.JAGA_POS and gorengan_malam_ini > 0 and kopi_malam_ini == 1:
 		efek += BONUS_NGOPI_DI_POS
 	kelelahan = maxf(kelelahan - efek, 0.0)
@@ -219,6 +278,8 @@ func tambah_xp(n: int) -> void:
 
 
 func tambah_stres(n: float) -> void:
+	if n > 0.0:
+		n *= _gs().faktor_stres(self)
 	stres = clampf(stres + n, 0.0, BATAS_MOGOK)
 
 
@@ -258,3 +319,8 @@ func tutup_hari_cek_pulih() -> void:
 func _cek_pulih() -> void:
 	if tumbang and kelelahan < PULIH_TUMBANG:
 		tumbang = false
+
+
+## Akses autoload GameState lewat scene tree (agar kelas ini tetap terkompilasi di alat uji `-s`).
+static func _gs() -> Node:
+	return (Engine.get_main_loop() as SceneTree).root.get_node("GameState")

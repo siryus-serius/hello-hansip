@@ -4,19 +4,26 @@ extends PanelDasar
 const TEX_BAR_LELAH: Texture2D = preload("res://assets/ui/bar/uang.png")
 const TEX_BAR_STRES: Texture2D = preload("res://assets/ui/bar/kesehatan.png")
 const UKURAN_POTRET: float = 56.0
+const LEBAR_PANEL: float = 1040.0
 
 var _ringkas: Label
 var _baris: Array[Dictionary] = []
 var _daftar: VBoxContainer
 var _rekrut: VBoxContainer
+var _kepala: VBoxContainer
+var _hasil_selidik: String = ""
 var _kunci_kartu: Vector3i = Vector3i(-1, -1, -1)   # (jumlah hansip, jumlah RT, level balai)
 
 
 func _bangun() -> void:
 	judul.text = "Hansip"
+	offset_left = -LEBAR_PANEL / 2.0
+	offset_right = LEBAR_PANEL / 2.0
 	_ringkas = label("", 14, WARNA_REDUP)
 	_ringkas.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	isi.add_child(_ringkas)
+	_kepala = VBoxContainer.new()
+	isi.add_child(_kepala)
 	_daftar = VBoxContainer.new()
 	_daftar.add_theme_constant_override("separation", 8)
 	isi.add_child(_daftar)
@@ -25,6 +32,7 @@ func _bangun() -> void:
 	isi.add_child(_rekrut)
 	_bangun_kartu()
 	GameState.hansip_berubah.connect(_jika_terlihat)
+	GameState.waktu_berubah.connect(_jika_terlihat_jam)
 
 
 func _bangun_kartu() -> void:
@@ -33,7 +41,6 @@ func _bangun_kartu() -> void:
 	_baris.clear()
 	for h in GameState.hansip:
 		_baris.append(_buat_kartu(h))
-	GameState.waktu_berubah.connect(_jika_terlihat_jam)
 
 
 func _jika_terlihat() -> void:
@@ -126,9 +133,73 @@ func _buat_kartu(h: Hansip) -> Dictionary:
 	var pangkat: Button = tombol("Naik pangkat Senior (%s)" % rupiah(GameState.BIAYA_NAIK_PANGKAT), func() -> void: GameState.naik_pangkat(h))
 	pangkat.tooltip_text = "Butuh Balai Lv%d dan %d keberhasilan. Efektivitas +10%%." % [GameState.LEVEL_SENIOR, Hansip.XP_SENIOR]
 	aksi.add_child(pangkat)
+	var jadi_kepala: Button = tombol("Jadikan Kepala Hansip", func() -> void: GameState.angkat_kepala(h))
+	jadi_kepala.tooltip_text = "%s\nTrait: %s" % [_teks_stat(h), ", ".join(h.trait_kepala)]
+	aksi.add_child(jadi_kepala)
 	return {"h": h, "nama": nama, "status": status, "teks_lelah": teks_lelah, "bar_lelah": bar_lelah,
 		"teks_stres": teks_stres, "bar_stres": bar_stres, "pilih": pilih, "pilih_rt": pilih_rt, "kopi": kopi,
-		"gorengan": gorengan, "healing": healing, "pangkat": pangkat}
+		"gorengan": gorengan, "healing": healing, "pangkat": pangkat, "jadi_kepala": jadi_kepala}
+
+
+func _teks_stat(h: Hansip) -> String:
+	var bagian: PackedStringArray = PackedStringArray()
+	for s in Hansip.STAT_KEPALA:
+		bagian.append("%s %d" % [s.capitalize(), int(h.stat.get(s, 0))])
+	return " · ".join(bagian)
+
+
+## Kartu Kepala Hansip: stat, trait, kekuatan aura, penyelidikan & pecat (GDD §14.5–14.6).
+func _segarkan_kepala() -> void:
+	for c in _kepala.get_children():
+		c.queue_free()
+	var k: PanelContainer = kartu()
+	(k.get_theme_stylebox("panel") as StyleBoxFlat).border_color = Color("e0b23a")
+	_kepala.add_child(k)
+	var kol: VBoxContainer = VBoxContainer.new()
+	kol.add_theme_constant_override("separation", 3)
+	k.add_child(kol)
+	var kp: Hansip = GameState.kepala
+	if kp == null:
+		kol.add_child(label("Belum ada Kepala Hansip! Pilih satu dengan tombol \"Jadikan Kepala Hansip\" di bawah.", 15, WARNA_BAHAYA))
+		return
+	var aura: float = GameState.aura_kekuatan()
+	var teks_aura: String = "aura penuh" if aura >= 1.0 else ("aura setengah (stres tinggi)" if aura > 0.0 else "AURA HILANG (tumbang/mogok)")
+	kol.add_child(label("Kepala Hansip: %s · %s" % [kp.nama, teks_aura], 16, WARNA_BAIK if aura >= 1.0 else WARNA_BAHAYA))
+	kol.add_child(label(_teks_stat(kp), 13))
+	for t in kp.trait_kepala:
+		kol.add_child(label("• %s: %s" % [t, Hansip.TRAIT_KEPALA[t]], 12, WARNA_REDUP))
+	var efek: Label = label("Junior: stres ×%.2f · lelah ×%.2f · efek tugas +%d%% · skill +%.1f/hari · Bar −%d%%" % [
+		GameState.faktor_stres(null), GameState.faktor_lelah(null),
+		int(GameState.AURA_TAKTIK_PER_POIN * GameState.stat_kepala("taktik") * aura * 100.0),
+		GameState.AURA_LATIH_PER_POIN * GameState.stat_kepala("pelatihan") * aura,
+		int(GameState.AURA_WIBAWA_PER_POIN * GameState.stat_kepala("wibawa") * aura * 100.0)], 12, WARNA_BAIK)
+	kol.add_child(efek)
+	kol.add_child(label("Selidiki kalau ada tanda janggal (stok cepat habis, biaya naik, gosip warung):", 12, WARNA_REDUP))
+	var baris: HBoxContainer = HBoxContainer.new()
+	kol.add_child(baris)
+	baris.add_child(tombol("Audit kas (%s)" % rupiah(GameState.BIAYA_AUDIT), func() -> void: _selidik(GameState.audit_kas())))
+	var tanya: Button = tombol("Tanya junior", func() -> void: _selidik(GameState.tanya_junior()))
+	tanya.disabled = GameState.sudah_tanya_hari_ini
+	baris.add_child(tanya)
+	var sidak: Button = tombol("Sidak malam", func() -> void: _selidik(GameState.sidak()))
+	sidak.disabled = not GameState.is_malam() or GameState.sudah_sidak_malam_ini
+	baris.add_child(sidak)
+	var pecat: Button = tombol("Pecat", func() -> void: _selidik(GameState.pecat_kepala()))
+	pecat.tooltip_text = "Kalau terbukti korup: warga lega. Kalau salah tuduh: semangat anjlok, junior bisa ikut keluar."
+	baris.add_child(pecat)
+	if GameState.korupsi_terbukti:
+		kol.add_child(label("TERBUKTI menyelewengkan %s. Putuskan: pecat atau maafkan." % rupiah(GameState.korupsi_total), 13, WARNA_BAHAYA))
+	if not _hasil_selidik.is_empty():
+		var hasil: Label = label(_hasil_selidik, 12)
+		hasil.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		kol.add_child(hasil)
+	if not GameState.bisa_ganti_kepala():
+		kol.add_child(label("Ganti kepala baru bisa %d hari lagi." % (GameState.JEDA_GANTI_KEPALA - (GameState.hari - GameState.hari_ganti_kepala_terakhir)), 12, WARNA_REDUP))
+
+
+func _selidik(hasil: String) -> void:
+	_hasil_selidik = hasil
+	segarkan()
 
 
 ## Lowongan: calon hansip (ganti tiap beberapa hari / pasang pengumuman), dibatasi level balai.
@@ -167,6 +238,7 @@ func segarkan() -> void:
 		_kunci_kartu = kunci
 		_bangun_kartu()
 	_segarkan_rekrut()
+	_segarkan_kepala()
 	var malam: bool = GameState.is_malam()
 	_ringkas.text = "Hansip %d/%d · Stok kopi %d · gorengan %d · %s" % [
 		GameState.hansip.size(), GameState.hansip_maks(), GameState.stok_kopi, GameState.stok_gorengan,
@@ -193,7 +265,11 @@ func segarkan() -> void:
 		(b["kopi"] as Button).disabled = GameState.stok_kopi <= 0 or h.sisa_mogok > 0
 		(b["gorengan"] as Button).disabled = GameState.stok_gorengan <= 0 or h.sisa_mogok > 0
 		(b["healing"] as Button).disabled = malam or h.sudah_healing or h.tumbang or h.sisa_mogok > 0
-		(b["nama"] as Label).text = "%s · %s · Skill %d" % [h.nama, h.nama_pangkat(), h.skill]
+		(b["nama"] as Label).text = "%s%s · %s · Skill %d" % ["[KEPALA] " if h == GameState.kepala else "", h.nama, h.nama_pangkat(), h.skill]
+		var jk: Button = b["jadi_kepala"]
+		jk.visible = h != GameState.kepala
+		jk.disabled = not GameState.bisa_ganti_kepala()
+		jk.text = "Jadikan Kepala" if GameState.kepala == null else "Ganti jadi Kepala (%s, semua stres +%d)" % [rupiah(GameState.BIAYA_GANTI_KEPALA), int(GameState.STRES_GANTI_KEPALA)]
 		var pk: Button = b["pangkat"]
 		pk.visible = GameState.level_balai >= GameState.LEVEL_SENIOR and h.pangkat == 0
 		pk.disabled = h.xp < Hansip.XP_SENIOR or GameState.anggaran_pembangunan < GameState.BIAYA_NAIK_PANGKAT

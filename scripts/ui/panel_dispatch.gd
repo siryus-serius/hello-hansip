@@ -35,13 +35,59 @@ func segarkan() -> void:
 	for l: Laporan in _pilihan.keys():
 		if not GameState.laporan_aktif.has(l):
 			_pilihan.erase(l)
+	_baris_auto()
 	if GameState.laporan_aktif.is_empty():
-		var kosong: Label = label("Tidak ada laporan. Kampung tenang.\n\nLaporan datang dari patroli hansip (lokasi pasti, langsung) atau warga (terlambat, lokasi perkiraan, kadang salah lapor). Maling yang tidak terlihat siapa pun baru ketahuan di laporan pagi.", 15, WARNA_REDUP)
+		var kosong: Label = label("Tidak ada laporan. Kampung tenang.\n\nLaporan datang dari patroli hansip (lokasi pasti, langsung), CCTV, atau warga (terlambat, lokasi perkiraan, kadang salah lapor). Maling yang tidak terlihat siapa pun baru ketahuan di laporan pagi.", 15, WARNA_REDUP)
 		kosong.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		isi.add_child(kosong)
-		return
 	for l in GameState.laporan_aktif:
 		_buat_kartu(l)
+	_kartu_peralatan()
+
+
+## Baris Auto Dispatch (butuh Telepon Kabel Aduan Warga, Balai Lv3).
+func _baris_auto() -> void:
+	var baris: HBoxContainer = HBoxContainer.new()
+	isi.add_child(baris)
+	var cek: CheckButton = CheckButton.new()
+	cek.text = "Auto Dispatch"
+	cek.focus_mode = Control.FOCUS_NONE
+	cek.button_pressed = GameState.auto_dispatch
+	cek.disabled = not GameState.bisa_auto_dispatch()
+	cek.toggled.connect(func(n: bool) -> void: GameState.set_auto_dispatch(n))
+	baris.add_child(cek)
+	var info: String = "Laporan langsung dikirim ke hansip terdekat yang siap." if GameState.bisa_auto_dispatch() \
+		else "Butuh Telepon Kabel Aduan Warga (Balai Lv3) di Peralatan Dispatch."
+	baris.add_child(label("%s · Waktu tanggap %d mnt" % [info, int(GameState.waktu_tanggap())], 13, WARNA_REDUP))
+
+
+## Upgrade peralatan dispatch (GDD §4.8): Radio HT, Peta Desa, Kentongan Elektrik, Telepon Kabel.
+func _kartu_peralatan() -> void:
+	isi.add_child(label("Peralatan Dispatch (Anggaran Pembangunan %s)" % rupiah(GameState.anggaran_pembangunan), 17))
+	for id: String in GameState.UPGRADE_DISPATCH:
+		var d: Dictionary = GameState.UPGRADE_DISPATCH[id]
+		var lv: int = GameState.level_upgrade(id)
+		var maks: int = (d["harga"] as Array).size() - 1
+		var k: PanelContainer = kartu()
+		isi.add_child(k)
+		var baris: HBoxContainer = HBoxContainer.new()
+		baris.add_theme_constant_override("separation", 8)
+		k.add_child(baris)
+		var teks: Label = label("%s Lv%d/%d · %s" % [d["nama"], lv, maks, d["efek"][lv]], 13)
+		teks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		teks.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		baris.add_child(teks)
+		if lv >= maks:
+			baris.add_child(label("MAKS", 13, WARNA_BAIK))
+			continue
+		var n: int = lv + 1
+		var harga: int = GameState.biaya(int(d["harga"][n]))
+		var syarat_balai: int = int(d["balai"][n])
+		var b: Button = tombol("Lv%d: %s (%s)" % [n, d["efek"][n], rupiah(harga)], func() -> void: GameState.beli_upgrade(id))
+		b.disabled = GameState.level_balai < syarat_balai or GameState.anggaran_pembangunan < harga
+		b.tooltip_text = "Butuh Balai Lv%d." % syarat_balai if GameState.level_balai < syarat_balai else ""
+		b.add_theme_font_size_override("font_size", 12)
+		baris.add_child(b)
 
 
 func _teks_waktu(l: Laporan) -> String:

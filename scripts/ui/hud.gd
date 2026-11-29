@@ -18,6 +18,9 @@ const WARNA_TOMBOL_TEKAN: Color = Color("704430")
 const WARNA_TOMBOL_MATI: Color = Color("5a4a42")
 const SCENE_PANEL: PackedScene = preload("res://scenes/ui/panel.tscn")
 const LAYER_HUD: int = 5
+const INDEKS_PENGATURAN: int = 8
+const SCRIPT_NOTIFIKASI: GDScript = preload("res://scripts/ui/notifikasi.gd")
+const LEBAR_NOTIF: float = 330.0
 const TEX_NOTIF_MALING: Texture2D = preload("res://assets/ui/notif/maling.png")
 const TEX_NOTIF_PADAM: Texture2D = preload("res://assets/ui/notif/mati_listrik.png")
 const PANEL_NAV: Dictionary[int, String] = {
@@ -26,6 +29,7 @@ const PANEL_NAV: Dictionary[int, String] = {
 	2: "res://scripts/ui/panel_kendaraan.gd",
 	3: "res://scripts/ui/panel_bangun.gd",
 	6: "res://scripts/ui/panel_warga.gd",
+	8: "res://scripts/ui/panel_pengaturan.gd",
 	4: "res://scripts/ui/panel_keuangan.gd",
 }
 
@@ -42,7 +46,7 @@ var _waktu_toast: float = 0.0
 
 
 func _ready() -> void:
-	akar.theme = _buat_tema()
+	akar.theme = Tema.buat()
 	%NamaDesa.text = GameState.nama_desa
 	layer = LAYER_HUD   # di atas penanda peta (layer 1)
 	_perbarui_status()
@@ -51,6 +55,15 @@ func _ready() -> void:
 	for k: int in tombol_kecepatan:
 		tombol_kecepatan[k].pressed.connect(GameState.set_kecepatan.bind(k))
 	_buat_nav()
+	var notif: VBoxContainer = VBoxContainer.new()
+	notif.set_script(SCRIPT_NOTIFIKASI)
+	notif.anchor_left = 1.0
+	notif.anchor_right = 1.0
+	notif.offset_left = -LEBAR_NOTIF - 8.0
+	notif.offset_right = -8.0
+	notif.offset_top = 160.0
+	akar.add_child(notif)
+	notif.connect("minta_buka_dispatch", _buka_dispatch)
 	for i: int in PANEL_NAV:
 		_panel_nav[i] = _buat_panel(PANEL_NAV[i])
 	_laporan = _buat_panel("res://scripts/ui/laporan_pagi.gd")
@@ -83,6 +96,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			GameState.set_kecepatan(1 if GameState.kecepatan == 0 else 0)
 	elif kunci.physical_keycode >= KEY_1 and kunci.physical_keycode <= KEY_9:
 		_tekan_nav(kunci.physical_keycode - KEY_1)
+	elif kunci.physical_keycode == KEY_ESCAPE:
+		_tekan_nav(INDEKS_PENGATURAN)   # panel yang terbuka sudah menutup dirinya sendiri dengan Esc
 
 
 func _buat_tema() -> Theme:
@@ -138,13 +153,17 @@ func _tekan_nav(i: int) -> void:
 		_panel_nav[i].buka()
 
 
-## Fitur "prank" (GDD §24.3): di 1x laporan menghentikan game & membuka Dispatch;
-## di 2x/4x hanya muncul di daftar kejadian dan penanda peta.
+## Fitur "prank" (GDD §24.3): di 1x laporan menghentikan game & menampilkan kartu notifikasi
+## (tombol Dispatch langsung). Di 2x/4x kartu hanya tampil sebentar tanpa jeda. Auto dispatch = tanpa jeda.
 func _laporan_masuk(_l: Laporan) -> void:
-	if GameState.kecepatan != 1 or _laporan.visible:
+	var jeda: bool = GameState.kecepatan == 1 or (GameState.mode_santai and GameState.kecepatan > 1)
+	if not jeda or _laporan.visible or (GameState.auto_dispatch and GameState.bisa_auto_dispatch()):
 		return
 	GameState.set_kecepatan(0)
 	_jeda_otomatis = true
+
+
+func _buka_dispatch() -> void:
 	for p: PanelDasar in _panel_nav.values():
 		p.visible = false
 	_panel_nav[0].buka()

@@ -19,6 +19,7 @@ func _init() -> void:
 	_semak(10, 16, true).save_png("res://assets/properti/semak_v.png")
 	_tiang_pagar().save_png("res://assets/properti/pagar_v.png")
 	_cctv().save_png("res://assets/properti/cctv.png")
+	_karung().save_png("res://assets/properti/karung.png")
 	DirAccess.make_dir_recursive_absolute("res://assets/kendaraan")
 	_sepeda().save_png("res://assets/kendaraan/onthel.png")
 	_motor(Color("c23b32"), false).save_png("res://assets/kendaraan/motor_bebek.png")
@@ -54,6 +55,21 @@ func _cctv() -> Image:
 	_kotak(img, 4, 6, 2, 3, gelap)
 	_kotak(img, 2, 8, 6, 2, GARIS)
 	img.set_pixel(3, 2, Color("ff4a3a"))   # lampu rekam
+	return img
+
+
+## Karung curian maling, 11x11.
+func _karung() -> Image:
+	var img: Image = _img(11, 11)
+	var isi: Color = Color("b89a62")
+	var gelap: Color = Color("8a6f42")
+	for y in range(2, 11):
+		var lebar: int = 4 if y < 4 else 5
+		for x in range(5 - lebar, 6 + lebar):
+			var tepi: bool = x == 5 - lebar or x == 5 + lebar or y == 10
+			img.set_pixel(x, y, GARIS if tepi else (gelap if (x + y) % 4 == 0 else isi))
+	_kotak(img, 4, 0, 3, 2, GARIS)   # ikatan
+	img.set_pixel(5, 2, Color("d63a2f"))
 	return img
 
 

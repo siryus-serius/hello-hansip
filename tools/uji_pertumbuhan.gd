@@ -19,6 +19,7 @@ func _process(_delta: float) -> bool:
 
 func _jalankan() -> void:
 	gs = root.get_node("GameState")
+	gs.autosave_aktif = false
 	gs.laporan_baru.connect(_kirim_saran)
 	gs.laporan_pagi.connect(_pagi)
 	gs.set_kecepatan(4)
@@ -75,6 +76,12 @@ func _pagi(r: Dictionary) -> void:
 			gs.beli_cctv("Analog", gs.rt.find(gs.rt_terawan()))
 		if gs.genset.is_empty() and gs.anggaran_pembangunan > 200000:
 			gs.beli_genset("Genset Kecil")
+	for id: String in ["ht", "telepon", "peta", "kentongan"]:
+		if gs.anggaran_pembangunan > 300000:
+			gs.beli_upgrade(id)
+	if gs.bisa_auto_dispatch() and not gs.auto_dispatch:
+		gs.set_auto_dispatch(true)
+		print("   (auto dispatch aktif hari %d)" % gs.hari)
 	if gs.stok_kopi < 4:
 		gs.beli_supply("kopi", 5)
 	if gs.stok_minyak < 2:

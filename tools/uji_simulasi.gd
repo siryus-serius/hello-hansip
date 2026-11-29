@@ -18,6 +18,7 @@ func _process(_delta: float) -> bool:
 
 func _jalankan() -> void:
 	var gs: Node = root.get_node("GameState")
+	gs.autosave_aktif = false
 	for i in 40:
 		gs.daftar_rumah(Vector2(randf_range(100, 2300), randf_range(100, 1500)), "Rumah %d" % i)
 	gs.rt[0].posisi_pos = Vector2(1100, 880)

@@ -16,6 +16,7 @@
 ```bash
 godot --headless --path . --import
 godot --headless --path . --quit-after 600 > run.log 2>&1
+godot --headless --path . res://scenes/desa.tscn --quit-after 600 >> run.log 2>&1   # scene utama = menu, jadi uji desa juga
 grep -nE "SCRIPT ERROR|^ERROR:" run.log   # kosong = lulus
 ```
 Godot keluar dengan kode 0 walau ada error, jadi selalu baca log-nya.

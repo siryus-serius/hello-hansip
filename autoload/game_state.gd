@@ -13,6 +13,7 @@ signal laporan_berubah
 signal bangunan_berubah
 signal listrik_berubah(padam: bool)
 signal rt_berubah                 # jumlah/wilayah RT berubah (status desa naik)
+signal laporan_selesai(l: Laporan, berhasil: bool)
 signal warga_berubah              # pengajuan pindah/usaha, daftar usaha
 
 # --- Waktu (GDD §24) ---
@@ -124,6 +125,58 @@ const LAMA_NYALAKAN_GENSET: float = 5.0
 const BIAYA_LAMPU_SURYA: int = 40000
 const LEVEL_LAMPU_SURYA: int = 4
 
+# --- Kepala Hansip (GDD §14.5): aura ke junior per poin stat ---
+const KEPALA_AWAL: int = 1                    # Pak Darto
+const AURA_STRES_PER_POIN: float = 0.03       # Kepemimpinan
+const AURA_LELAH_PER_POIN: float = 0.02       # Ketahanan
+const AURA_TAKTIK_PER_POIN: float = 0.03      # Taktik: efek tugas ke Bar
+const AURA_LATIH_PER_POIN: float = 0.2        # Pelatihan: skill/hari
+const AURA_WIBAWA_PER_POIN: float = 0.02      # Wibawa: Bar naik lebih lambat
+const DETEKSI_PER_TAKTIK: float = 0.01
+const SKILL_MAKS: int = 90
+const STRES_AURA_SETENGAH: float = 70.0
+const TRAIT_STRES: Dictionary[String, float] = {"Mantan Tentara": 0.10, "Galak": 0.15, "Tukang Ngomel": 0.05, "Bapak Kos": -0.15}
+const BONUS_GALAK: float = 0.1
+const BONUS_MELEK_TEKNOLOGI: float = 1.15
+const BONUS_MANTAN_MALING: float = 1.1
+const KEPERCAYAAN_MANTAN_MALING: float = -5.0
+const AUTO_SALAH_DASAR: float = 0.5           # peluang auto dispatch salah pilih tanpa taktik
+const AUTO_SALAH_PER_TAKTIK: float = 0.05
+const BIAYA_GANTI_KEPALA: int = 30000
+const STRES_GANTI_KEPALA: float = 10.0
+const JEDA_GANTI_KEPALA: int = 30
+
+# --- Korupsi & penyelidikan (GDD §14.6) ---
+const BATAS_JUJUR: int = 60                   # di bawah ini kepala bisa korupsi
+const FAKTOR_SERAKAH: float = 1.5
+const FAKTOR_LOYAL: float = 0.5
+const PELUANG_TANDA: float = 0.6              # tanda tersirat muncul di laporan pagi
+const BIAYA_AUDIT: int = 20000
+const JEDA_AUDIT: int = 5
+const JUJUR_TURUN_TERSINGGUNG: int = 5
+const STRES_TERSINGGUNG: float = 15.0
+const PELUANG_JUNIOR_JUJUR: float = 0.65      # junior memberi petunjuk benar kalau ada korupsi
+const PELUANG_JUNIOR_ASAL: float = 0.2        # junior salah sangka kalau bersih
+const PELUANG_SIDAK_BONGKAR: float = 0.35
+const PELUANG_BPD_BONGKAR: float = 0.35       # rapat bulanan membongkar korupsi yang dibiarkan
+const PENALTI_BPD: float = -15.0
+const KEPERCAYAAN_PECAT_KORUP: float = 5.0
+const KEPERCAYAAN_PECAT_SALAH: float = -5.0
+const STRES_PECAT_SALAH: float = 15.0
+const PELUANG_JUNIOR_KELUAR: float = 0.3
+const HARI_DENDAM: int = 14
+const FAKTOR_DENDAM: float = 1.2
+const TANDA_KORUPSI: Dictionary[String, String] = {
+	"supply": "Hansip mengeluh tidak kebagian kopi, padahal stok baru dibeli…",
+	"rawat": "Biaya perawatan pos naik lagi, tapi posnya tetap reyot.",
+	"honor": "Beberapa hansip junior murung tanpa sebab jelas.",
+	"pungli": "Pengusaha mengeluh sudah bayar 'uang keamanan', patroli tidak datang.",
+}
+
+# --- Rapat Evaluasi bulanan (GDD §14.2): nilai → pengali Dana Desa ---
+const NILAI_RAPAT: Array[String] = ["E", "D", "C", "B", "A"]
+const PENGALI_DANA: Array[float] = [0.6, 0.8, 1.0, 1.2, 1.5]
+
 # --- Healing & pangkat (GDD §6.2, §5) ---
 const BIAYA_NAIK_PANGKAT: int = 20000
 const LEVEL_SENIOR: int = 3
@@ -146,8 +199,8 @@ const KEPERCAYAAN_TENGAH: float = 50.0
 const HADIAH_TANGKAP: int = 5000
 
 # --- Dispatch (GDD §4.3–4.7) ---
-const LAMA_MALING_MIN: float = 60.0
-const LAMA_MALING_MAKS: float = 100.0
+const LAMA_MALING_MIN: float = 120.0       # menit game sejak maling datang sampai kabur
+const LAMA_MALING_MAKS: float = 180.0
 const LAPOR_WARGA_MIN: float = 30.0
 const LAPOR_WARGA_MAKS: float = 120.0
 const FAKTOR_LAPOR_LOBI: float = 0.7
@@ -158,6 +211,24 @@ const LAMA_SISIR: float = 15.0
 const KEC_HANSIP: float = 45.0             # px per menit game
 const PELUANG_ALARM_PALSU: float = 0.06
 const PELUANG_MALING_AYAM: float = 0.25
+
+# --- Upgrade dispatch (GDD §4.8): indeks = level upgrade (0 = belum punya) ---
+const UPGRADE_DISPATCH: Dictionary[String, Dictionary] = {
+	"ht": {"nama": "Radio HT", "harga": [0, 40000, 90000, 180000], "balai": [0, 1, 2, 3],
+		"efek": ["Waktu tanggap 8 mnt", "Tanggap 4 mnt", "Tanggap 2 mnt", "Tanggap 1 mnt"]},
+	"peta": {"nama": "Peta Desa & Papan Rute di Posko", "harga": [0, 50000, 120000], "balai": [0, 2, 3],
+		"efek": ["Area perkiraan 140 px, sisir 15 mnt", "Area 100 px, sisir 10 mnt", "Area 60 px, sisir 6 mnt"]},
+	"kentongan": {"nama": "Kentongan Elektrik", "harga": [0, 60000], "balai": [0, 2],
+		"efek": ["Belum punya", "Maling panik: peluang tangkap +10%"]},
+	"telepon": {"nama": "Telepon Kabel Aduan Warga", "harga": [0, 120000], "balai": [0, 3],
+		"efek": ["Belum punya", "Laporan warga 2× lebih cepat, warga lebih sering lapor, AUTO DISPATCH"]},
+}
+const WAKTU_TANGGAP: Array[float] = [8.0, 4.0, 2.0, 1.0]
+const RADIUS_PERKIRAAN_LV: Array[float] = [140.0, 100.0, 60.0]
+const LAMA_SISIR_LV: Array[float] = [15.0, 10.0, 6.0]
+const BONUS_KENTONGAN: float = 0.1
+const FAKTOR_TELEPON: float = 0.5
+const BONUS_LAPOR_TELEPON: float = 0.15
 
 # --- Mati listrik (GDD §4.2) ---
 const JAM_CEK_PADAM: int = 17
@@ -263,6 +334,20 @@ var kendaraan: Array[Dictionary] = []          # {jenis, dipakai: bool}
 var genset: Array[Dictionary] = []             # {jenis, nyala: bool}
 var _riwayat_keamanan: Array[float] = []
 var _id_usaha: int = 0
+var upgrade: Dictionary[String, int] = {"ht": 0, "peta": 0, "kentongan": 0, "telepon": 0}
+
+# Kepala Hansip & korupsi (GDD §14.5–14.6)
+var kepala: Hansip = null
+var korupsi_total: int = 0            # uang yang diselewengkan & belum ketahuan
+var korupsi_terbukti: bool = false
+var korupsi_tercatat: Array[String] = []   # jenis penyelewengan (untuk audit)
+var hari_dendam: int = 0
+var hari_ganti_kepala_terakhir: int = -100
+var hari_audit_terakhir: int = -100
+var sudah_tanya_hari_ini: bool = false
+var sudah_sidak_malam_ini: bool = false
+var nilai_rapat_terakhir: String = "-"
+var auto_dispatch: bool = false
 var _status_tercapai: int = 0
 var _semua_lampu: Array[Dictionary] = []       # {pos, surya}
 
@@ -270,12 +355,24 @@ var _semua_lampu: Array[Dictionary] = []       # {pos, surya}
 var penempat_cctv: Callable
 ## Diisi peta: rute lewat jalan (asal, tujuan) -> PackedVector2Array.
 var penentu_rute: Callable
+## Diisi peta (untuk muat game): pasang pos / lampu di posisi tertentu.
+var penempat_pos_di: Callable
+var penempat_lampu_di: Callable
 
 var _malam: Dictionary = {}
 var _maling_diam: Array[Dictionary] = []
 
+# Simpan/muat & pengaturan
+var mode_santai: bool = false          # GDD §24.3: matikan "prank" (2x/4x tetap berhenti untuk laporan)
+var autosave_aktif: bool = true        # dimatikan oleh alat uji agar simpanan pemain tidak tertimpa
+var _data_muat: Dictionary = {}        # diisi menu "Lanjutkan", diterapkan setelah peta selesai dibangun
+
 
 func _ready() -> void:
+	_inisialisasi()
+
+
+func _inisialisasi() -> void:
 	for i in RT_WILAYAH.size():
 		var r: RT = RT.new()
 		r.nomor = i + 1
@@ -293,11 +390,185 @@ func _ready() -> void:
 		h.lembar_sprite = d[4]
 		h.potret = d[5]
 		h.kulit = randi_range(0, 2)
+		h.acak_profil_kepala()
 		hansip.append(h)
 	hansip[1].tugas = Hansip.Tugas.KELILING
 	hansip[2].tugas = Hansip.Tugas.KETUK_TIANG
+	kepala = hansip[KEPALA_AWAL]
 	_ganti_calon()
 	_reset_malam()
+
+
+# ---------------------------------------------------------------- simpan / muat / game baru
+
+const PATH_SIMPAN: String = "user://simpanan_hansip.dat"
+const VERSI_SIMPAN: int = 1
+const PROPERTI_SIMPAN: Array[String] = [
+	"level_balai", "hari", "menit", "anggaran_pembangunan", "kas_operasional", "kepercayaan", "jumlah_kk",
+	"stok_kopi", "stok_gorengan", "stok_minyak", "hari_kas_minus", "jumlah_dvr", "punya_nvr", "_id_usaha",
+	"_status_tercapai", "auto_dispatch", "korupsi_total", "korupsi_terbukti", "korupsi_tercatat", "hari_dendam",
+	"hari_ganti_kepala_terakhir", "hari_audit_terakhir", "nilai_rapat_terakhir", "_hari_padam_terakhir",
+	"_riwayat_keamanan", "upgrade", "usaha", "pengajuan_pindah", "pengajuan_usaha", "cctv", "kendaraan",
+	"genset", "_semua_lampu", "mode_santai",
+]
+const PROPERTI_HANSIP: Array[String] = [
+	"nama", "skill", "sifat", "hobi", "kelelahan", "stres", "tugas", "tumbang", "sisa_mogok", "hari_kerja_beruntun",
+	"lembar_sprite", "kulit", "potret", "rt", "pangkat", "xp", "stat", "trait_kepala", "kejujuran", "sifat_rahasia",
+	"sisa_latihan",
+]
+
+
+func ada_simpanan() -> bool:
+	return FileAccess.file_exists(PATH_SIMPAN)
+
+
+## Ringkasan simpanan untuk menu utama ("Hari 3 · Bulan 1 · Balai Lv2 · 120 KK").
+func info_simpanan() -> String:
+	var d: Dictionary = _baca_file()
+	if d.is_empty():
+		return ""
+	var h: int = int(d["data"].get("hari", 1)) - 1
+	return "Hari %d · Bulan %d · Tahun %d · Balai Lv%d · %d KK" % [h % HARI_PER_BULAN + 1, (h / HARI_PER_BULAN) % BULAN_PER_TAHUN + 1,
+		h / (HARI_PER_BULAN * BULAN_PER_TAHUN) + 1, int(d["data"].get("level_balai", 1)), int(d["data"].get("jumlah_kk", 0))]
+
+
+## Simpan hanya siang (tidak ada dispatch berjalan). Dipanggil manual & otomatis tiap pagi.
+func simpan() -> bool:
+	if is_malam() or not laporan_aktif.is_empty():
+		kejadian.emit("Simpan hanya bisa siang hari (tidak ada laporan berjalan).", true)
+		return false
+	var data: Dictionary = {}
+	for p in PROPERTI_SIMPAN:
+		data[p] = get(p)
+	var daftar_hansip: Array = []
+	for h in hansip:
+		daftar_hansip.append(_hansip_ke_dict(h))
+	data["hansip"] = daftar_hansip
+	var daftar_calon: Array = []
+	for c in calon:
+		daftar_calon.append(_hansip_ke_dict(c))
+	data["calon"] = daftar_calon
+	data["kepala"] = hansip.find(kepala) if kepala else -1
+	var daftar_rt: Array = []
+	for r in rt:
+		daftar_rt.append({"bar": r.bar, "ada_pos": r.ada_pos, "level_pos": r.level_pos, "posisi_pos": r.posisi_pos})
+	data["rt"] = daftar_rt
+	var f: FileAccess = FileAccess.open(PATH_SIMPAN, FileAccess.WRITE)
+	if f == null:
+		kejadian.emit("Gagal menyimpan (%s)." % error_string(FileAccess.get_open_error()), true)
+		return false
+	f.store_var({"versi": VERSI_SIMPAN, "data": data})
+	kejadian.emit("Permainan tersimpan (%s)." % teks_tanggal(), false)
+	return true
+
+
+func _hansip_ke_dict(h: Hansip) -> Dictionary:
+	var d: Dictionary = {}
+	for p in PROPERTI_HANSIP:
+		d[p] = h.get(p)
+	return d
+
+
+func _dict_ke_hansip(d: Dictionary) -> Hansip:
+	var h: Hansip = Hansip.new()
+	for p in PROPERTI_HANSIP:
+		if d.has(p):
+			h.set(p, d[p])
+	return h
+
+
+func _baca_file() -> Dictionary:
+	if not ada_simpanan():
+		return {}
+	var f: FileAccess = FileAccess.open(PATH_SIMPAN, FileAccess.READ)
+	if f == null:
+		return {}
+	var isi: Variant = f.get_var()
+	if typeof(isi) != TYPE_DICTIONARY or int((isi as Dictionary).get("versi", 0)) != VERSI_SIMPAN:
+		return {}
+	return isi
+
+
+## Reset semua state ke awal (game baru): salin nilai awal dari instance baru skrip ini.
+func mulai_baru() -> void:
+	_exit_tree()
+	var baru: Node = (get_script() as GDScript).new()
+	for p in get_property_list():
+		if int(p["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			set(p["name"], baru.get(p["name"]))
+	baru.free()
+	_inisialisasi()
+
+
+## Siapkan muat: reset, lalu data diterapkan oleh peta setelah selesai dibangun (terapkan_muat).
+func siapkan_muat() -> bool:
+	var d: Dictionary = _baca_file()
+	if d.is_empty():
+		return false
+	mulai_baru()
+	_data_muat = d["data"]
+	return true
+
+
+## Dipanggil peta di akhir _ready: pasang ulang state & bangunan tambahan (pos, lampu, CCTV).
+func terapkan_muat() -> void:
+	if _data_muat.is_empty():
+		return
+	var data: Dictionary = _data_muat
+	_data_muat = {}
+	var jumlah_rt: int = (data["rt"] as Array).size()
+	if jumlah_rt != rt.size():
+		_bagi_rt(jumlah_rt)
+	var lampu_peta: Array[Dictionary] = _semua_lampu.duplicate()
+	for p in PROPERTI_SIMPAN:
+		if p == "_semua_lampu" or not data.has(p):
+			continue
+		var nilai: Variant = data[p]
+		var lama: Variant = get(p)
+		if lama is Array:
+			(lama as Array).assign(nilai)
+		elif lama is Dictionary:
+			(lama as Dictionary).assign(nilai)
+		else:
+			set(p, nilai)
+	# Lampu yang dibeli setelah awal permainan: pasang ulang di peta.
+	for l: Dictionary in data["_semua_lampu"]:
+		var sudah: bool = false
+		for x in lampu_peta:
+			if (x["pos"] as Vector2).distance_to(l["pos"]) < 1.0:
+				sudah = true
+		if not sudah and penempat_lampu_di.is_valid():
+			penempat_lampu_di.call(l["pos"], bool(l["surya"]))
+	var daftar_rt: Array = data["rt"]
+	for i in rt.size():
+		var d: Dictionary = daftar_rt[i]
+		rt[i].bar = d["bar"]
+		var pos_baru: bool = bool(d["ada_pos"]) and not rt[i].ada_pos
+		rt[i].ada_pos = d["ada_pos"]
+		rt[i].level_pos = d["level_pos"]
+		if pos_baru and penempat_pos_di.is_valid():
+			penempat_pos_di.call(d["posisi_pos"])
+		rt[i].posisi_pos = d["posisi_pos"]
+	for c in cctv:
+		if penempat_cctv.is_valid():
+			penempat_cctv.call(c["pos"], c["kualitas"])
+	for k in kendaraan:
+		k["dipakai"] = false
+	hansip.clear()
+	for d: Dictionary in data["hansip"]:
+		hansip.append(_dict_ke_hansip(d))
+	calon.clear()
+	for d: Dictionary in data["calon"]:
+		calon.append(_dict_ke_hansip(d))
+	var ik: int = int(data["kepala"])
+	kepala = hansip[ik] if ik >= 0 and ik < hansip.size() else null
+	for h in hansip:
+		h.posisi = rt[clampi(h.rt, 0, rt.size() - 1)].pusat()
+	kecepatan = 1
+	kejadian.emit("Permainan dimuat: %s." % teks_tanggal(), false)
+	for s: String in ["uang_berubah", "hansip_berubah", "bangunan_berubah", "warga_berubah", "rt_berubah", "waktu_berubah", "laporan_berubah"]:
+		emit_signal(s)
+	kecepatan_berubah.emit(kecepatan)
 
 
 ## Putus referensi melingkar Hansip.laporan ↔ Laporan.dikirim (RefCounted) agar tidak bocor saat keluar.
@@ -507,7 +778,10 @@ func laju_bar(r: RT) -> float:
 	padat *= 1.0 - FAKTOR_KK_BAR * 0.5 + FAKTOR_KK_BAR * float(jumlah_kk) / KK_ACUAN_BAR
 	var lampu_nyala: int = r.lampu_surya.size() + (r.lampu.size() if (not listrik_padam or r.berdaya) else 0)
 	var redam: float = minf(REDAM_LAMPU_MAKS, REDAM_PER_LAMPU * float(lampu_nyala))
-	var laju: float = BAR_MALING_NAIK_PER_JAM * padat * (1.0 - redam) + (0.0 if r.ada_pos else PENALTI_TANPA_POS)
+	var wibawa: float = AURA_WIBAWA_PER_POIN * float(stat_kepala("wibawa")) * aura_kekuatan() + (BONUS_GALAK if trait_kepala_aktif("Galak") else 0.0)
+	var laju: float = BAR_MALING_NAIK_PER_JAM * padat * (1.0 - redam) * (1.0 - wibawa) + (0.0 if r.ada_pos else PENALTI_TANPA_POS)
+	if hari_dendam > 0:
+		laju *= FAKTOR_DENDAM
 	var i: int = rt.find(r)
 	for u in usaha:
 		if u["rt"] == i:
@@ -670,6 +944,7 @@ func _ganti_calon() -> void:
 		h.hobi = Hansip.HOBI.pick_random()
 		h.lembar_sprite = randi_range(1, LEMBAR_NPC)
 		h.potret = POTRET_CALON.pick_random()
+		h.acak_profil_kepala()
 		h.kulit = randi_range(0, 2)
 		h.tugas = Hansip.Tugas.KELILING
 		calon.append(h)
@@ -830,6 +1105,8 @@ func _jam_ronda() -> void:
 			kepercayaan = clampf(kepercayaan + KEPERCAYAAN_KETUK_PER_JAM, 0.0, 100.0)
 		if h.tugas == Hansip.Tugas.JAGA_POS and r.ada_pos:
 			efek *= 1.0 + BONUS_LEVEL_POS * float(r.level_pos - 1)
+		if h != kepala:
+			efek *= 1.0 + AURA_TAKTIK_PER_POIN * float(stat_kepala("taktik")) * aura_kekuatan()
 		if not _rt_terkunci(r):
 			r.bar = clampf(r.bar + efek, 0.0, 100.0)
 		if h.bisa_ronda() or h.tumbang:
@@ -874,7 +1151,9 @@ func _cek_maling(i: int) -> void:
 	var tunda: float = randf_range(LAPOR_WARGA_MIN, LAPOR_WARGA_MAKS) * (FAKTOR_LAPOR_LOBI if _ada_sifat("Jago Lobi Warga") else 1.0)
 	if punya_usaha("Konter Pulsa"):
 		tunda *= FAKTOR_KONTER_PULSA
-	var mau_lapor: bool = randf() < 0.3 + kepercayaan / 100.0 * 0.6
+	if upgrade["telepon"] > 0:
+		tunda *= FAKTOR_TELEPON
+	var mau_lapor: bool = randf() < 0.3 + kepercayaan / 100.0 * 0.6 + (BONUS_LAPOR_TELEPON if upgrade["telepon"] > 0 else 0.0)
 	_maling_diam.append({"jenis": jenis, "rumah": rumah, "sisa": lama, "lapor": tunda if mau_lapor else INF})
 
 
@@ -888,7 +1167,8 @@ func _cek_cctv(p: Vector2) -> int:
 		if not _cctv_menyala(c) or p.distance_to(c["pos"]) > float(q["jangkauan"]) * UKURAN_TILE:
 			continue
 		var cahaya: float = 1.0 if _ada_lampu_dekat(c["pos"]) else float(q["gelap"])
-		if randf() >= float(q["akurasi"]) * cahaya:
+		var akurasi: float = float(q["akurasi"]) * (BONUS_MELEK_TEKNOLOGI if trait_kepala_aktif("Melek Teknologi") else 1.0)
+		if randf() >= akurasi * cahaya:
 			continue
 		if terpantau.has(i) and randf() < _faktor_operator_rata():
 			return 2
@@ -967,13 +1247,14 @@ func _buat_laporan(jenis: String, rumah: Dictionary, sisa: float, sumber: Lapora
 	l.sumber = sumber
 	l.palsu = palsu
 	if sumber == Laporan.Sumber.WARGA:
-		l.radius_perkiraan = RADIUS_PERKIRAAN
-		l.lokasi_tampil = l.lokasi + Vector2.from_angle(randf() * TAU) * randf_range(0.0, RADIUS_PERKIRAAN * 0.7)
+		l.radius_perkiraan = RADIUS_PERKIRAAN_LV[upgrade["peta"]]
+		l.lokasi_tampil = l.lokasi + Vector2.from_angle(randf() * TAU) * randf_range(0.0, l.radius_perkiraan * 0.7)
 	else:
 		l.lokasi_tampil = l.lokasi
 	laporan_aktif.append(l)
 	kejadian.emit("%s: %s di %s (%d mnt sebelum kabur)" % [l.teks_sumber(), jenis, l.nama_tempat, int(sisa)], true)
 	laporan_baru.emit(l)
+	_auto_kirim(l)
 	laporan_berubah.emit()
 	return l
 
@@ -988,8 +1269,81 @@ func _buat_alarm_palsu() -> void:
 # ---------------------------------------------------------------- dispatch: aksi pemain
 
 func eta(h: Hansip, l: Laporan) -> float:
-	var rute: PackedVector2Array = h.rute if h.laporan == l and not h.rute.is_empty() else _rute_ke(h.posisi, l.lokasi_tampil)
-	return _panjang_rute(h.posisi, rute) / kecepatan_hansip(h)
+	if h.laporan == l:
+		return h.tunda_berangkat + _panjang_rute(h.posisi, h.rute) / kecepatan_hansip(h)
+	return waktu_tanggap() + _panjang_rute(h.posisi, _rute_ke(h.posisi, l.lokasi_tampil)) / kecepatan_hansip(h)
+
+
+## Menit bersiap sebelum hansip berangkat (komunikasi; dipercepat Radio HT).
+func waktu_tanggap() -> float:
+	return WAKTU_TANGGAP[upgrade["ht"]]
+
+
+func bisa_auto_dispatch() -> bool:
+	return upgrade["telepon"] > 0
+
+
+func set_auto_dispatch(nyala: bool) -> void:
+	auto_dispatch = nyala and bisa_auto_dispatch()
+	kejadian.emit("Auto dispatch %s." % ("AKTIF: laporan langsung dikirim ke hansip terdekat" if auto_dispatch else "mati"), false)
+	laporan_berubah.emit()
+
+
+## Kirim satu hansip saran (tombol Dispatch di notifikasi). Mengembalikan hansip yang dikirim.
+func kirim_cepat(l: Laporan) -> Hansip:
+	var s: Hansip = saran(l)
+	if s == null or l.status != Laporan.Status.MASUK:
+		return null
+	var d: Array[Hansip] = [s]
+	kirim(l, d)
+	return s
+
+
+## Auto dispatch: kualitas pilihan tergantung Taktik Kepala Hansip (GDD §4.6) — taktik rendah kadang
+## mengirim hansip yang bukan pilihan terbaik.
+func _auto_kirim(l: Laporan) -> void:
+	if not (auto_dispatch and bisa_auto_dispatch() and l.status == Laporan.Status.MASUK):
+		return
+	var taktik: float = float(stat_kepala("taktik")) * aura_kekuatan()
+	if randf() < AUTO_SALAH_DASAR - AUTO_SALAH_PER_TAKTIK * taktik:
+		var siap: Array[Hansip] = []
+		for h in hansip:
+			if h.bisa_dikirim():
+				siap.append(h)
+		if not siap.is_empty():
+			var d: Array[Hansip] = [siap.pick_random()]
+			kirim(l, d)
+			kejadian.emit("Auto dispatch (kurang tepat): %s dikirim ke %s." % [d[0].nama, l.nama_tempat], false)
+			return
+	var s: Hansip = kirim_cepat(l)
+	if s:
+		kejadian.emit("Auto dispatch: %s dikirim ke %s." % [s.nama, l.nama_tempat], false)
+
+
+func level_upgrade(id: String) -> int:
+	return upgrade[id]
+
+
+func beli_upgrade(id: String) -> bool:
+	var d: Dictionary = UPGRADE_DISPATCH[id]
+	var n: int = upgrade[id] + 1
+	var harga_daftar: Array = d["harga"]
+	if n >= harga_daftar.size():
+		return false
+	if level_balai < int(d["balai"][n]):
+		kejadian.emit("%s Lv%d butuh Balai Lv%d." % [d["nama"], n, int(d["balai"][n])], true)
+		return false
+	var harga: int = biaya(int(harga_daftar[n]))
+	if anggaran_pembangunan < harga:
+		kejadian.emit("Anggaran Pembangunan tidak cukup.", true)
+		return false
+	anggaran_pembangunan -= harga
+	upgrade[id] = n
+	kejadian.emit("%s Lv%d: %s" % [d["nama"], n, d["efek"][n]], false)
+	uang_berubah.emit()
+	bangunan_berubah.emit()
+	laporan_berubah.emit()
+	return true
 
 
 func _rute_ke(asal: Vector2, tujuan: Vector2) -> PackedVector2Array:
@@ -1009,6 +1363,14 @@ func _panjang_rute(asal: Vector2, rute: PackedVector2Array) -> float:
 
 ## Gerakkan hansip menyusuri rutenya sejauh `jarak`. true = sudah tiba.
 func _maju(h: Hansip, jarak: float) -> bool:
+	if h.tunda_berangkat > 0.0:
+		# Masih bersiap (menerima kabar, ambil senter/kendaraan). Waktu tanggap dalam menit = jarak / kecepatan.
+		var menit_ini: float = jarak / kecepatan_hansip(h)
+		h.tunda_berangkat -= menit_ini
+		if h.tunda_berangkat > 0.0:
+			return false
+		jarak = -h.tunda_berangkat * kecepatan_hansip(h)
+		h.tunda_berangkat = 0.0
 	while jarak > 0.0 and not h.rute.is_empty():
 		var tujuan: Vector2 = h.rute[0]
 		var d: float = h.posisi.distance_to(tujuan)
@@ -1049,7 +1411,7 @@ func waktu_kerja(l: Laporan) -> float:
 		return LAMA_NYALAKAN_GENSET
 	if l.teplok():
 		return LAMA_PASANG_TEPLOK
-	return 0.0 if l.pasti() else LAMA_SISIR
+	return 0.0 if l.pasti() else LAMA_SISIR_LV[upgrade["peta"]]
 
 
 func peluang_berhasil(l: Laporan, daftar: Array[Hansip]) -> float:
@@ -1065,6 +1427,8 @@ func peluang_berhasil(l: Laporan, daftar: Array[Hansip]) -> float:
 	var p: float = 1.0 - gagal
 	if not l.pasti():
 		p -= PENALTI_PERKIRAAN
+	if upgrade["kentongan"] > 0:
+		p += BONUS_KENTONGAN
 	return clampf(p, 0.02, 0.95)
 
 
@@ -1095,6 +1459,7 @@ func kirim(l: Laporan, daftar: Array[Hansip]) -> void:
 			if h.kendaraan >= 0:
 				kendaraan[h.kendaraan]["dipakai"] = true
 			h.rute = _rute_ke(h.posisi, l.lokasi_tampil)
+			h.tunda_berangkat = waktu_tanggap()
 	if l.dikirim.is_empty():
 		return
 	l.status = Laporan.Status.MENUJU
@@ -1220,6 +1585,7 @@ func _tutup_laporan(l: Laporan, berhasil: bool, teks: String, diam: bool = false
 	if not diam:
 		var judul: String = l.jenis if nyata or l.teplok() else "Laporan warga"
 		kejadian.emit("%s (%s): %s" % [judul, l.nama_tempat, teks], nyata and not berhasil)
+	laporan_selesai.emit(l, berhasil)
 
 
 func _kecurian(rt_index: int) -> void:
@@ -1294,6 +1660,7 @@ func _buat_tugas_padam(tugas: String, jenis: String, rt_index: int) -> void:
 	l.sisa_menit = sisa_padam
 	laporan_aktif.append(l)
 	laporan_baru.emit(l)
+	_auto_kirim(l)
 
 
 ## Bagi daya genset/surya ke RT (urut RT 01, 02, ...). RT berdaya kalau pos + setengah lampu + CCTV-nya
@@ -1349,6 +1716,7 @@ func _listrik_pulih() -> void:
 func _reset_malam() -> void:
 	_malam = {"datang": 0, "tertangkap": 0, "kecurian": 0, "tanpa_laporan": 0, "palsu": 0, "padam": false,
 		"rekaman": 0, "ikut_ronda": {}}
+	sudah_sidak_malam_ini = false
 
 
 func _tutup_hari() -> void:
@@ -1387,8 +1755,9 @@ func _tutup_hari() -> void:
 		hari_kas_minus = 0
 	var dana_desa: int = 0
 	if (hari - 1) % HARI_PER_BULAN == 0 and hari > 1:
-		dana_desa = DANA_DESA_DASAR
+		dana_desa = _rapat_evaluasi(catatan)
 		anggaran_pembangunan += dana_desa
+	_proses_kepala(catatan)
 	if hari % HARI_GANTI_CALON == 0:
 		_ganti_calon()
 		catatan.append("Ada calon hansip baru yang melamar (menu Hansip).")
@@ -1418,6 +1787,8 @@ func _tutup_hari() -> void:
 	if JEDA_SAAT_LAPORAN_PAGI:
 		set_kecepatan(0)
 	laporan_pagi.emit(ringkasan)
+	if autosave_aktif:
+		simpan()
 
 
 ## Indeks Keamanan harian (GDD §21): kebalikan Bar Maling rata-rata dan jumlah kecurian, rata-rata 7 hari.
@@ -1688,6 +2059,285 @@ func naik_pangkat(h: Hansip) -> bool:
 	uang_berubah.emit()
 	hansip_berubah.emit()
 	return true
+
+
+# ---------------------------------------------------------------- Kepala Hansip: aura
+
+func stat_kepala(s: String) -> int:
+	return int(kepala.stat.get(s, 0)) if kepala else 0
+
+
+## 1 = aura penuh, 0.5 kalau kepala stres berat, 0 kalau tidak ada / mogok / tumbang (GDD §14.5).
+func aura_kekuatan() -> float:
+	if kepala == null or kepala.sisa_mogok > 0 or kepala.tumbang:
+		return 0.0
+	return 0.5 if kepala.stres >= STRES_AURA_SETENGAH else 1.0
+
+
+func trait_kepala_aktif(t: String) -> bool:
+	return kepala != null and aura_kekuatan() > 0.0 and kepala.punya_trait(t)
+
+
+## Pengali kenaikan stres untuk hansip h (junior mendapat aura Kepemimpinan & efek trait).
+func faktor_stres(h: Hansip) -> float:
+	if kepala == null or h == kepala:
+		return 1.0
+	var f: float = 1.0 - AURA_STRES_PER_POIN * float(stat_kepala("kepemimpinan")) * aura_kekuatan()
+	for t: String in TRAIT_STRES:
+		if trait_kepala_aktif(t):
+			f += TRAIT_STRES[t]
+	return maxf(f, 0.3)
+
+
+func faktor_lelah(h: Hansip) -> float:
+	if kepala == null or h == kepala:
+		return 1.0
+	return maxf(1.0 - AURA_LELAH_PER_POIN * float(stat_kepala("ketahanan")) * aura_kekuatan(), 0.5)
+
+
+func faktor_kopi() -> float:
+	return Hansip.BONUS_TUKANG_NGOPI if trait_kepala_aktif("Tukang Ngopi") else 1.0
+
+
+func faktor_deteksi() -> float:
+	var f: float = 1.0 + DETEKSI_PER_TAKTIK * float(stat_kepala("taktik")) * aura_kekuatan()
+	if trait_kepala_aktif("Mantan Maling Insaf"):
+		f *= BONUS_MANTAN_MALING
+	return f
+
+
+# ---------------------------------------------------------------- Kepala Hansip: aksi pemain
+
+func bisa_ganti_kepala() -> bool:
+	return kepala == null or hari - hari_ganti_kepala_terakhir >= JEDA_GANTI_KEPALA
+
+
+## Angkat hansip jadi Kepala Hansip. Mengganti kepala lama = darurat: biaya + semua stres +10 (GDD §14.5).
+func angkat_kepala(h: Hansip) -> bool:
+	if h == kepala or not hansip.has(h):
+		return false
+	if kepala != null:
+		if not bisa_ganti_kepala():
+			kejadian.emit("Kepala Hansip baru bisa diganti %d hari lagi." % (JEDA_GANTI_KEPALA - (hari - hari_ganti_kepala_terakhir)), true)
+			return false
+		if kas_operasional < BIAYA_GANTI_KEPALA:
+			kejadian.emit("Kas Operasional tidak cukup untuk pergantian (%s)." % _rp(BIAYA_GANTI_KEPALA), true)
+			return false
+		kas_operasional -= BIAYA_GANTI_KEPALA
+		for x in hansip:
+			x.tambah_stres(STRES_GANTI_KEPALA)
+		if kepala.sifat_rahasia.has("Pendendam"):
+			hari_dendam = HARI_DENDAM
+	kepala = h
+	hari_ganti_kepala_terakhir = hari
+	korupsi_total = 0
+	korupsi_terbukti = false
+	korupsi_tercatat.clear()
+	if h.punya_trait("Mantan Maling Insaf"):
+		kepercayaan = clampf(kepercayaan + KEPERCAYAAN_MANTAN_MALING, 0.0, 100.0)
+	kejadian.emit("%s diangkat jadi Kepala Hansip." % h.nama, false)
+	uang_berubah.emit()
+	hansip_berubah.emit()
+	return true
+
+
+## Audit kas: pasti tahu benar/tidaknya. Kalau ternyata bersih, Kepala tersinggung (GDD §14.6).
+func audit_kas() -> String:
+	if kepala == null:
+		return ""
+	if hari - hari_audit_terakhir < JEDA_AUDIT:
+		return "Audit baru bisa lagi %d hari lagi." % (JEDA_AUDIT - (hari - hari_audit_terakhir))
+	if kas_operasional < BIAYA_AUDIT:
+		return "Kas Operasional tidak cukup untuk audit (%s)." % _rp(BIAYA_AUDIT)
+	kas_operasional -= BIAYA_AUDIT
+	hari_audit_terakhir = hari
+	var hasil: String
+	if korupsi_total > 0:
+		korupsi_terbukti = true
+		hasil = "AUDIT: ditemukan penyelewengan %s oleh %s (%s). Pecat atau maafkan?" % [_rp(korupsi_total), kepala.nama, ", ".join(korupsi_tercatat)]
+	else:
+		kepala.tambah_stres(STRES_TERSINGGUNG)
+		kepala.kejujuran = maxi(kepala.kejujuran - JUJUR_TURUN_TERSINGGUNG, 0)
+		hasil = "AUDIT: kas bersih. %s merasa tersinggung dicurigai." % kepala.nama
+	kejadian.emit(hasil, korupsi_terbukti)
+	uang_berubah.emit()
+	hansip_berubah.emit()
+	return hasil
+
+
+## Tanya junior: gratis, sekali sehari. Jawaban bisa tepat, bisa salah sangka.
+func tanya_junior() -> String:
+	if kepala == null or sudah_tanya_hari_ini:
+		return "Sudah bertanya hari ini." if kepala else ""
+	sudah_tanya_hari_ini = true
+	var junior: Array[Hansip] = []
+	for h in hansip:
+		if h != kepala:
+			junior.append(h)
+	if junior.is_empty():
+		return "Tidak ada junior untuk ditanya."
+	var j: Hansip = junior.pick_random()
+	var hasil: String
+	if korupsi_total > 0 and randf() < PELUANG_JUNIOR_JUJUR:
+		hasil = "%s berbisik: \"Pak, honor kami kok sering kurang… stok kopi juga cepat habis.\"" % j.nama
+	elif korupsi_total == 0 and randf() < PELUANG_JUNIOR_ASAL:
+		hasil = "%s: \"Kayaknya Pak %s agak aneh belakangan, tapi saya nggak yakin…\"" % [j.nama, kepala.nama]
+	else:
+		hasil = "%s: \"Aman-aman saja, Pak Kades.\"" % j.nama
+	kejadian.emit(hasil, false)
+	hansip_berubah.emit()
+	return hasil
+
+
+## Sidak malam ke pos: lihat Kepala Hansip langsung; kadang membongkar penyelewengan.
+func sidak() -> String:
+	if kepala == null or not is_malam() or sudah_sidak_malam_ini:
+		return "Sidak hanya malam hari, sekali semalam."
+	sudah_sidak_malam_ini = true
+	var hasil: String = "SIDAK: %s sedang %s." % [kepala.nama, Hansip.NAMA_TUGAS[kepala.tugas].to_lower()]
+	if kepala.ketiduran or (kepala.punya_trait("Pelor") and randf() < 0.5):
+		hasil = "SIDAK: %s kedapatan ketiduran! Junior jadi malas." % kepala.nama
+		for h in hansip:
+			if h != kepala:
+				h.tambah_stres(3.0)
+	if korupsi_total > 0 and randf() < PELUANG_SIDAK_BONGKAR:
+		korupsi_terbukti = true
+		hasil += " Ditemukan catatan pengeluaran janggal (%s)!" % _rp(korupsi_total)
+	kejadian.emit(hasil, korupsi_terbukti)
+	hansip_berubah.emit()
+	return hasil
+
+
+## Pecat Kepala Hansip (keluar dari tim). Akibat tergantung benar/tidaknya dia korup (GDD §14.6).
+func pecat_kepala() -> String:
+	if kepala == null or kepala.sedang_dispatch():
+		return ""
+	var k: Hansip = kepala
+	var hasil: String
+	if korupsi_total > 0:
+		var kembali: int = korupsi_total / 2
+		kas_operasional += kembali
+		kepercayaan = clampf(kepercayaan + KEPERCAYAAN_PECAT_KORUP, 0.0, 100.0)
+		for h in hansip:
+			h.stres = maxf(h.stres - 10.0, 0.0)
+		hasil = "%s dipecat karena korupsi. %s kembali ke kas, warga & hansip lega." % [k.nama, _rp(kembali)]
+	else:
+		kepercayaan = clampf(kepercayaan + KEPERCAYAAN_PECAT_SALAH, 0.0, 100.0)
+		for h in hansip:
+			h.tambah_stres(STRES_PECAT_SALAH)
+		hasil = "%s dipecat padahal jujur! Semangat hansip anjlok." % k.nama
+		if randf() < PELUANG_JUNIOR_KELUAR and hansip.size() > 2:
+			var ikut: Hansip = null
+			for h in hansip:
+				if h != k and not h.sedang_dispatch():
+					ikut = h
+					break
+			if ikut:
+				hansip.erase(ikut)
+				hasil += " %s ikut keluar sebagai solidaritas." % ikut.nama
+	if k.sifat_rahasia.has("Pendendam"):
+		hari_dendam = HARI_DENDAM
+		hasil += " (Kabarnya dia sakit hati…)"
+	hansip.erase(k)
+	kepala = null
+	korupsi_total = 0
+	korupsi_terbukti = false
+	korupsi_tercatat.clear()
+	kejadian.emit(hasil, true)
+	uang_berubah.emit()
+	hansip_berubah.emit()
+	return hasil
+
+
+# ---------------------------------------------------------------- Kepala Hansip: harian
+
+func _proses_kepala(catatan: Array[String]) -> void:
+	sudah_tanya_hari_ini = false
+	if hari_dendam > 0:
+		hari_dendam -= 1
+		if hari_dendam == 0:
+			catatan.append("Gangguan dari mantan Kepala Hansip mereda.")
+	if kepala == null:
+		catatan.append("Desa belum punya Kepala Hansip! Angkat satu di menu Hansip.")
+		return
+	# Aura Pelatihan: skill junior naik pelan.
+	var latih: float = AURA_LATIH_PER_POIN * float(stat_kepala("pelatihan")) * aura_kekuatan()
+	for h in hansip:
+		if h != kepala:
+			h.sisa_latihan += latih
+			while h.sisa_latihan >= 1.0:
+				h.sisa_latihan -= 1.0
+				h.skill = mini(h.skill + 1, SKILL_MAKS)
+	_cek_korupsi(catatan)
+	if trait_kepala_aktif("Tukang Ngomel"):
+		catatan.append("%s mengomel: \"Pak, yang ronda kurang, kopi kurang, semuanya kurang!\"" % kepala.nama)
+
+
+## Kepala yang kejujurannya rendah kadang menyelewengkan dana; muncul tanda-tanda tersirat (GDD §14.6).
+func _cek_korupsi(catatan: Array[String]) -> void:
+	if kepala.kejujuran >= BATAS_JUJUR or korupsi_terbukti:
+		return
+	var peluang: float = float(BATAS_JUJUR - kepala.kejujuran) / 100.0
+	if kepala.sifat_rahasia.has("Serakah"):
+		peluang *= FAKTOR_SERAKAH
+	if kepala.sifat_rahasia.has("Loyal"):
+		peluang *= FAKTOR_LOYAL
+	if randf() >= peluang:
+		return
+	var jenis: Array[String] = ["supply", "rawat", "honor"]
+	if not usaha.is_empty():
+		jenis.append("pungli")
+	var j: String = jenis.pick_random()
+	var jumlah: int = 0
+	match j:
+		"supply":
+			var ambil_kopi: int = mini(2, stok_kopi)
+			var ambil_goreng: int = mini(2, stok_gorengan)
+			stok_kopi -= ambil_kopi
+			stok_gorengan -= ambil_goreng
+			jumlah = ambil_kopi * HARGA_KOPI + ambil_goreng * HARGA_GORENGAN
+		"rawat":
+			jumlah = randi_range(3000, 8000)
+			kas_operasional -= jumlah
+		"honor":
+			for h in hansip:
+				if h != kepala:
+					h.stres = minf(h.stres + 4.0, Hansip.BATAS_MOGOK)
+					jumlah += GAJI_HANSIP_PER_HARI / 4
+		"pungli":
+			var u: Dictionary = usaha.pick_random()
+			u["kepuasan"] = maxf(float(u["kepuasan"]) - 15.0, 0.0)
+			jumlah = 5000
+	if jumlah <= 0:
+		return
+	korupsi_total += jumlah
+	if not korupsi_tercatat.has(j):
+		korupsi_tercatat.append(j)
+	if randf() < PELUANG_TANDA:
+		catatan.append(TANDA_KORUPSI[j])
+	if korupsi_total > 40000 and randf() < 0.3:
+		catatan.append("Gosip di warung: \"Kok Pak %s baru beli motor ya…\"" % kepala.nama)
+
+
+## Rapat bulanan dengan BPD: nilai A–E dari keamanan, kepercayaan, kas, kesejahteraan hansip →
+## pengali Dana Desa. Korupsi yang dibiarkan bisa terbongkar di sini (penalti berat). GDD §14.2.
+func _rapat_evaluasi(catatan: Array[String]) -> int:
+	var stres_rata: float = 0.0
+	for h in hansip:
+		stres_rata += h.stres
+	stres_rata /= maxf(float(hansip.size()), 1.0)
+	var skor: float = 0.35 * indeks_keamanan() + 0.35 * kepercayaan + 0.15 * (100.0 - stres_rata) + (15.0 if kas_operasional >= 0 else 0.0)
+	var idx: int = clampi(int(skor / 20.0), 0, NILAI_RAPAT.size() - 1)
+	var pengali: float = PENGALI_DANA[idx]
+	nilai_rapat_terakhir = NILAI_RAPAT[idx]
+	catatan.append("RAPAT EVALUASI BPD: nilai %s → Dana Desa ×%.1f." % [nilai_rapat_terakhir, pengali])
+	if korupsi_total > 0 and not korupsi_terbukti and randf() < PELUANG_BPD_BONGKAR:
+		kepercayaan = clampf(kepercayaan + PENALTI_BPD, 0.0, 100.0)
+		pengali *= 0.5
+		catatan.append("SKANDAL! BPD membongkar penyelewengan %s oleh Kepala Hansip %s. Kepercayaan %d, Dana Desa dipotong." % [
+			_rp(korupsi_total), kepala.nama, int(PENALTI_BPD)])
+		korupsi_terbukti = true
+	return int(float(DANA_DESA_DASAR) * pengali)
 
 
 func _rp(n: int) -> String:

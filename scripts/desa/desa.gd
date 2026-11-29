@@ -86,6 +86,10 @@ const TEX_KENDARAAN: Dictionary[String, Texture2D] = {
 	"Motor Trail": preload("res://assets/kendaraan/motor_trail.png"),
 }
 const JARAK_MENEPI: float = 70.0          # warga dalam radius ini menepi saat kendaraan lewat
+const SCRIPT_MALING: GDScript = preload("res://scripts/desa/sosok_maling.gd")
+const OFFSET_MALING: Vector2 = Vector2(34.0, 12.0)   # di pekarangan samping depan rumah
+# Ujung jalan yang tembus ke luar desa (tempat maling kabur)
+const JALAN_KELUAR: Array[Vector2] = [Vector2(0, 800), Vector2(2400, 800), Vector2(600, 0), Vector2(1800, 0), Vector2(1200, 1600), Vector2(1800, 1600)]
 const WARNA_LAMPU_SURYA: Color = Color(0.75, 0.9, 1.0)
 const PERCOBAAN_LAMPU_BARU: int = 60
 const ENERGI_TEPLOK: float = 0.45
@@ -124,6 +128,7 @@ var _cadang_terakhir: Vector2
 var _label_usaha: Dictionary = {}                  # id usaha → Label di peta
 var _graf: AStar2D
 var _ikuti_hansip: bool = false   # uji: kamera mengikuti hansip pertama
+var _sosok_maling: Dictionary = {}   # Laporan → sosok maling di peta
 var _simpul_ruas: Array = []                       # per ruas jalan: id simpul berurutan
 var _warga: Array[Node2D] = []
 var _tex_npc: Array[Texture2D] = []
@@ -163,6 +168,8 @@ func _ready() -> void:
 	GameState.penempat_pos = _pasang_pos
 	GameState.penempat_lampu = _pasang_lampu_baru
 	GameState.penempat_cctv = _pasang_cctv
+	GameState.penempat_pos_di = _pasang_pos_di
+	GameState.penempat_lampu_di = _pasang_lampu_di
 	_bangun_graf_jalan()
 	GameState.penentu_rute = _rute
 	_buat_lampu_jalan()
@@ -189,9 +196,14 @@ func _ready() -> void:
 	GameState.laporan_berubah.connect(_atur_penanda)
 	GameState.listrik_berubah.connect(func(_p: bool) -> void: _perbarui_langit())
 	GameState.warga_berubah.connect(_atur_label_usaha)
+	GameState.laporan_baru.connect(_maling_muncul)
+	GameState.laporan_berubah.connect(_maling_terlihat)
+	GameState.laporan_selesai.connect(_maling_selesai)
 	GameState.rt_berubah.connect(_atur_hansip)
 	_perbarui_langit()
 	_atur_jumlah_warga(true)
+	_atur_hansip()
+	GameState.terapkan_muat()
 	_atur_hansip()
 	if OS.get_cmdline_user_args().has("--padam"):
 		GameState._durasi_padam = 120.0
@@ -226,6 +238,8 @@ func _uji_lv4() -> void:
 	var l: Laporan = gs._buat_laporan("Maling Ayam", gs.lokasi_rumah[40], 90.0, Laporan.Sumber.CCTV, false)
 	var d: Array[Hansip] = [gs.hansip[0]]
 	gs.kirim(l, d)
+	if OS.get_cmdline_user_args().has("--lihat-maling"):
+		kamera.position = l.lokasi
 	for i in 30:
 		_munculkan_warga()
 
@@ -685,6 +699,21 @@ func _pasang_pos(i: int) -> bool:
 	return false
 
 
+## Muat game: pos yang dibangun pemain dipasang ulang di posisi tersimpan (lahan cadangannya dipakai).
+func _pasang_pos_di(pos: Vector2) -> void:
+	for c in _pos_cadangan:
+		if c.distance_to(pos) < 2.0:
+			_pos_cadangan.erase(c)
+			break
+	_tambah_sprite(load("res://assets/bangunan/pos_hansip.png"), pos, 1.0)
+
+
+## Muat game: lampu yang dibeli pemain dipasang ulang di posisi tersimpan.
+func _pasang_lampu_di(pos: Vector2, surya: bool) -> void:
+	_tambah_sprite(TEX_LAMPU, pos, 1.0)
+	_daftarkan_lampu_terakhir(surya)
+
+
 ## Kamera CCTV kecil di atap/teras rumah titik buta.
 func _pasang_cctv(pos: Vector2, _kualitas: String) -> void:
 	var sp: Sprite2D = Sprite2D.new()
@@ -804,6 +833,11 @@ func _atur_jumlah_warga(langsung: bool) -> void:
 ## Keliling menyusuri gang, Ketuk Tiang menyusuri jalan desa (tempat lampu/tiang).
 func _atur_hansip() -> void:
 	_malam_tampil = GameState.is_malam()
+	for h: Hansip in _sosok_hansip.keys():
+		if not GameState.hansip.has(h):   # dipecat / keluar
+			if is_instance_valid(_sosok_hansip[h]):
+				_sosok_hansip[h].call("suruh_pulang")
+			_sosok_hansip.erase(h)
 	for h in GameState.hansip:
 		var tampil: bool = (_malam_tampil and h.bisa_ronda()) or h.sedang_dispatch()
 		var mode: int = MODE_DISPATCH if h.sedang_dispatch() else h.tugas + h.rt * 10
@@ -901,6 +935,47 @@ func _atur_penanda() -> void:
 		var tw: Tween = ikon.create_tween().set_loops()
 		tw.tween_property(ikon, "position:y", -4.0, 0.4)
 		tw.tween_property(ikon, "position:y", 0.0, 0.4)
+
+
+## Sosok maling muncul untuk laporan maling sungguhan. Lokasi pasti → langsung terlihat;
+## area perkiraan → baru terlihat saat hansip menyisir (pemain tidak bisa mencari sendiri, GDD §4.3).
+func _maling_muncul(l: Laporan) -> void:
+	if l.tugas != "maling" or l.palsu:
+		return
+	var m: Node2D = Node2D.new()
+	m.set_script(SCRIPT_MALING)
+	m.position = l.lokasi + OFFSET_MALING
+	objek.add_child(m)
+	m.call("siapkan", _tex_npc.pick_random(), _rng.randi_range(0, 2))
+	m.call("tampilkan", l.pasti())
+	_sosok_maling[l] = m
+
+
+func _maling_terlihat() -> void:
+	for l: Laporan in _sosok_maling.keys():
+		if is_instance_valid(_sosok_maling[l]) and l.status == Laporan.Status.SISIR:
+			_sosok_maling[l].call("tampilkan", true)
+
+
+func _maling_selesai(l: Laporan, berhasil: bool) -> void:
+	if not _sosok_maling.has(l):
+		return
+	var m: Node2D = _sosok_maling[l]
+	_sosok_maling.erase(l)
+	if not is_instance_valid(m):
+		return
+	if berhasil:
+		m.call("tertangkap")
+	else:
+		m.call("kabur", _rute(m.position, _jalan_keluar_terdekat(m.position)))
+
+
+func _jalan_keluar_terdekat(p: Vector2) -> Vector2:
+	var terbaik: Vector2 = JALAN_KELUAR[0]
+	for k in JALAN_KELUAR:
+		if p.distance_squared_to(k) < p.distance_squared_to(terbaik):
+			terbaik = k
+	return terbaik
 
 
 func _munculkan_warga() -> void:

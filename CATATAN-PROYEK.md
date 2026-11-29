@@ -30,7 +30,12 @@ Balancing terbaru: bobot maling/RT 0.35, kecurian −1,5 kepercayaan & stres han
 - Genset Kecil (Lv3), Sedang & Panel Surya (Lv4): saat padam, daya dibagi ke RT (pos 2 + ½ lampu + CCTV); genset manual dinyalakan hansip (kartu Dispatch), surya otomatis. Lampu surya (Lv4) tetap menyala saat padam.
 - Healing per level (catur, pijat Lv2, mancing & voli Lv3, nonton bola Lv4); pangkat Senior (Lv3, 5 keberhasilan, +10% efektivitas).
 - Kepercayaan: ketuk tiang +0,15/jam, malam tanpa kecurian +2, simpati harian +0,5 ke arah 50. Pindah dana Kas Operasional → Anggaran Pembangunan (panel Keuangan).
-- Uji: `tools/uji_pertumbuhan.gd` (bot sampai Lv4: tercapai hari ke-24), `--uji-lv4 [--ikuti]` untuk screenshot.
+- Uji: `tools/uji_pertumbuhan.gd` (bot sampai Lv4: tercapai hari ke-21), `--uji-lv4 [--ikuti]` untuk screenshot.
+**Notifikasi & percepatan dispatch** (revisi 5):
+- Kartu notifikasi laporan di kanan layar (`scripts/ui/notifikasi.gd`): tombol **Dispatch** satu klik (hansip saran + ETA), Buka, Tutup; kartu berubah "Dikirim" lalu hilang. Di 1x game dijeda (lanjut otomatis setelah Dispatch); di 2x/4x kartu hanya tampil 30 menit game (prank).
+- Maling beraksi lebih lama: 120–180 menit game.
+- Waktu tanggap hansip sebelum berangkat (`tunda_berangkat`), masuk ke ETA.
+- Peralatan Dispatch (panel Dispatch, `UPGRADE_DISPATCH`): Radio HT Lv1–3 (tanggap 8→4→2→1 mnt), Peta Desa Lv1–2 (area perkiraan & sisir lebih kecil), Kentongan Elektrik (peluang +10%), Telepon Kabel Aduan Warga (Balai Lv3: laporan warga 2× cepat, warga lebih sering lapor, membuka **Auto Dispatch**).
 Prototipe lama (pemain = hansip) tetap di `scenes/main.tscn` → nanti mode blusukan.
 Screenshot uji: `godot --path . -- --jam=23 --screenshot=C:/.../x.png` (contoh di `_sumber/screenshot/`).
 Aset: lihat `assets/INDEX.md`.
@@ -116,4 +121,12 @@ caveman, godot-gdscript, godot-nodes-scenes, systematic-debugging, verification-
 ## Log sesi
 - **27 Nov 2026**: prototipe dibuat; skill GitHub diaudit & dipasang; catatan ini dibuat; GDD v0.1 dirancang.
 - **29 Nov 2026**: aset dirapikan ke `assets/` (dikecilkan ke skala asli, latar hijau UI dihapus), asli di `_sumber/` (.gdignore). Tambah tileset pixeljad + shader air. Mode Kades tahap 1 dibuat (peta, waktu, HUD). Revisi 1: peta organik (jalan kurva, rumah rapat berpagar), empang + pemancingan, warga berjalan. Screenshot uji: argumen `--jam= --zoom= --kamera=x,y --panel=N --screenshot=`. Revisi 2: sistem hansip + manajemen sumber daya (panel Hansip, Keuangan, Laporan Pagi), hansip tampil di peta saat malam. Keputusan: seragam digambar manual tim; jalan & bangunan tumbuh otomatis dari warga pindahan → dikerjakan nanti. Revisi 3: dispatch, jalan grid, RT, bangun/upgrade, rekrut, mati listrik.
-**Belum dikerjakan (GDD)**: Balai Lv5–6 (Ruang Kontrol, PTZ/Solar CCTV, mobil siaga, genset besar ATS), kontrak keamanan usaha, solar genset & isi ulang, level kendaraan Lv2–3, jalan batu & musim hujan, bangunan/jalan tumbuh otomatis di peta, Kepala Hansip & korupsi, misi, event desa, Perdes, Rapat Evaluasi, Maling Buronan, simpan/muat game, menu utama, suara.
+**Revisi 6**:
+- **Kepala Hansip** (GDD §14.5–14.6): `GameState.kepala` (awal Pak Darto). Semua hansip punya stat kepala (Kepemimpinan/Taktik/Pelatihan/Ketahanan/Wibawa 1–10), trait (9 jenis, terlihat), kejujuran & sifat rahasia (tersembunyi). Aura ke junior (stres, lelah, efek tugas, skill naik harian, Bar lebih lambat; ½ kalau kepala stres ≥70, hilang kalau tumbang/mogok). Taktik menentukan ketepatan Auto Dispatch. Ganti kepala (biaya + semua stres +10, jeda 30 hari).
+- **Korupsi**: kepala jujur <60 kadang menyelewengkan (supply, perawatan, honor junior, pungli usaha) + tanda tersirat di laporan pagi. Penyelidikan: Audit kas (pasti; kalau bersih kepala tersinggung), Tanya junior (bisa salah), Sidak malam. Pecat: benar korup → warga lega & sebagian uang kembali; salah tuduh → semangat anjlok, junior bisa ikut keluar; Pendendam → Bar naik 14 hari.
+- **Rapat Evaluasi BPD bulanan**: nilai A–E (keamanan, kepercayaan, stres hansip, kas) → Dana Desa ×0.6–1.5; korupsi yang dibiarkan bisa terbongkar (skandal).
+- **Maling terlihat di peta** (`scripts/desa/sosok_maling.gd`): sosok bertopeng + karung mencuri di pekarangan (lokasi pasti langsung terlihat; perkiraan baru terlihat saat disisir), tertangkap (emote sedih) atau kabur berlari lewat jalan ke ujung desa.
+- **Simpan/muat & menu utama**: scene utama `scenes/menu.tscn` (Lanjutkan/Main Baru/Keluar). Simpanan `user://simpanan_hansip.dat` (store_var); autosave tiap 05:00, simpan manual siang. Muat = bangun ulang peta (seed tetap) lalu `GameState.terapkan_muat()` memasang ulang pos/lampu/CCTV. `GameState.mulai_baru()` reset state. Panel **Pengaturan** (nav 9 / Esc): simpan, muat, Mode Santai, menu utama, keluar. Tema UI bersama `scripts/ui/tema.gd`.
+- Screenshot sekarang perlu path scene: `godot --path . res://scenes/desa.tscn -- --jam=23 --screenshot=...`. Uji: `tools/uji_simpan.gd` (simpan→muat identik).
+
+**Belum dikerjakan (GDD)**: Balai Lv5–6 (Ruang Kontrol, PTZ/Solar CCTV, mobil siaga, genset besar ATS), kontrak keamanan usaha, solar genset & isi ulang, level kendaraan Lv2–3, jalan batu & musim hujan, bangunan/jalan tumbuh otomatis di peta, misi, event desa, Perdes, Rapat Evaluasi Tahunan (Camat), Maling Buronan, suara.
