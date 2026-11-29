@@ -19,6 +19,7 @@ signal bangunan_berubah
 signal listrik_berubah(padam: bool)
 signal rt_berubah                 # jumlah/wilayah RT berubah (status desa naik)
 signal warga_berubah              # pengajuan pindah/usaha, daftar usaha
+signal bonus_uang(pos: Vector2, jumlah: int)   # bonus dispatch berhasil (teks "+Rp" melayang di peta)
 
 # --- Waktu (GDD §24) ---
 const JAM_MULAI: float = 20.0            # sementara: dekat malam agar cepat dites
@@ -115,6 +116,9 @@ const JENIS_KENDARAAN: Dictionary[String, Dictionary] = {
 	"Motor Trail": {"bonus": 0.7, "harga": 250000, "rawat": 1200, "level": 4},
 }
 const KENDARAAN_MAKS: Array[int] = [0, 2, 3, 5, 8, 12, 16]
+const KENDARAAN_MAKS_JENIS: Dictionary[String, int] = {"Onthel": 6, "Motor Bebek": 4, "Motor Trail": 3}
+const PENGEMBALIAN_JUAL: float = 0.5        # jual kendaraan: 50% harga kembali ke Anggaran Pembangunan
+const PEMEGANG_UMUM: String = ""            # kendaraan dipakai siapa saja
 
 # --- Genset & lampu surya (GDD §28, §20) ---
 const JENIS_GENSET: Dictionary[String, Dictionary] = {
@@ -200,7 +204,13 @@ const KEPERCAYAAN_KETUK_PER_JAM: float = 0.15   # GDD §4.1: ketuk tiang bikin w
 const KEPERCAYAAN_MALAM_AMAN: float = 2.0       # malam tanpa kecurian
 const KEPERCAYAAN_SIMPATI: float = 0.5          # per hari, menarik kepercayaan pelan ke titik tengah
 const KEPERCAYAAN_TENGAH: float = 50.0
-const HADIAH_TANGKAP: int = 5000
+const HADIAH_TANGKAP: int = 5000            # hadiah dasar maling yang tidak ada di HADIAH_MALING
+# Bonus dispatch berhasil (masuk Kas Operasional)
+const HADIAH_MALING: Dictionary[String, int] = {"Maling Jemuran": 5000, "Maling Ayam": 8000}
+const BONUS_TEPAT_WAKTU: int = 3000
+const BATAS_TEPAT_WAKTU: float = 0.5        # selesai saat sisa waktu masih ≥ 50%
+const BONUS_PER_BERUNTUN: float = 0.1       # +10% per keberhasilan berturut-turut
+const BERUNTUN_MAKS: int = 5                # maks +50%
 
 # --- Dispatch (GDD §4.3–4.7) ---
 const LAMA_MALING_MIN: float = 120.0       # menit game sejak maling datang sampai kabur
@@ -231,7 +241,7 @@ const KUNCI_SIMPAN: Array[String] = [
 	"_riwayat_keamanan", "_id_usaha", "_status_tercapai", "_malam",
 	# Kepala Hansip, korupsi, Rapat Evaluasi, peralatan dispatch, pengaturan
 	"upgrade", "auto_dispatch", "korupsi_total", "korupsi_terbukti", "korupsi_tercatat", "hari_dendam",
-	"hari_ganti_kepala_terakhir", "hari_audit_terakhir", "nilai_rapat_terakhir", "mode_santai",
+	"hari_ganti_kepala_terakhir", "hari_audit_terakhir", "nilai_rapat_terakhir", "mode_santai", "beruntun",
 ]
 ## Properti RT yang disimpan (sisanya — rumah & lampu — dihitung ulang dari peta).
 const KUNCI_RT: Array[String] = ["bar", "ada_pos", "level_pos", "posisi_pos", "teplok", "berdaya", "bar_sebelum_padam"]
@@ -385,6 +395,7 @@ var sudah_tanya_hari_ini: bool = false
 var sudah_sidak_malam_ini: bool = false
 var nilai_rapat_terakhir: String = "-"
 var auto_dispatch: bool = false
+var beruntun: int = 0                 # keberhasilan dispatch/misi berturut-turut (bonus)
 var _status_tercapai: int = 0
 var _semua_lampu: Array[Dictionary] = []       # {pos, surya}
 
@@ -1250,6 +1261,7 @@ func _buat_laporan(jenis: String, rumah: Dictionary, sisa: float, sumber: Lapora
 	l.rumah = rumah
 	l.nama_tempat = "%s, %s" % [rumah["tempat"], rt[l.rt].nama()]
 	l.sisa_menit = sisa
+	l.waktu_awal = sisa
 	l.sumber = sumber
 	l.palsu = palsu
 	if sumber == Laporan.Sumber.WARGA:
@@ -1392,20 +1404,91 @@ func _maju(h: Hansip, jarak: float) -> bool:
 
 ## Kecepatan jalan/berkendara (GDD §11): kendaraan yang dipakai, atau kendaraan bebas terbaik.
 func kecepatan_hansip(h: Hansip) -> float:
-	var k: int = h.kendaraan if h.kendaraan >= 0 else _kendaraan_bebas_terbaik()
+	var k: int = h.kendaraan if h.kendaraan >= 0 else kendaraan_untuk(h)
 	if k < 0:
 		return KEC_HANSIP
 	return KEC_HANSIP * (1.0 + float(JENIS_KENDARAAN[kendaraan[k]["jenis"]]["bonus"]))
 
 
-func _kendaraan_bebas_terbaik() -> int:
+## Kendaraan yang akan dipakai hansip h saat dispatch: miliknya sendiri (kalau bebas), kalau tidak ada
+## kendaraan Umum tercepat yang bebas. Kendaraan pribadi hansip lain tidak dipakai.
+func kendaraan_untuk(h: Hansip) -> int:
 	var terbaik: int = -1
 	for i in kendaraan.size():
-		if kendaraan[i]["dipakai"]:
+		var k: Dictionary = kendaraan[i]
+		if k["dipakai"]:
 			continue
-		if terbaik < 0 or JENIS_KENDARAAN[kendaraan[i]["jenis"]]["bonus"] > JENIS_KENDARAAN[kendaraan[terbaik]["jenis"]]["bonus"]:
+		var pemegang: String = pemegang_kendaraan(i)
+		if pemegang == h.nama:
+			return i
+		if pemegang != PEMEGANG_UMUM:
+			continue
+		if terbaik < 0 or JENIS_KENDARAAN[k["jenis"]]["bonus"] > JENIS_KENDARAAN[kendaraan[terbaik]["jenis"]]["bonus"]:
 			terbaik = i
 	return terbaik
+
+
+## Nama pemegang kendaraan i; kosong (Umum) kalau belum diatur atau pemegangnya sudah keluar.
+func pemegang_kendaraan(i: int) -> String:
+	var nama: String = String(kendaraan[i].get("pemegang", PEMEGANG_UMUM))
+	if nama == PEMEGANG_UMUM:
+		return PEMEGANG_UMUM
+	for h in hansip:
+		if h.nama == nama:
+			return nama
+	return PEMEGANG_UMUM
+
+
+## Kendaraan pribadi milik hansip h (-1 kalau tidak punya).
+func kendaraan_milik(h: Hansip) -> int:
+	for i in kendaraan.size():
+		if pemegang_kendaraan(i) == h.nama:
+			return i
+	return -1
+
+
+## Atur pemegang kendaraan i (nama hansip, atau kosong = Umum). Satu hansip maksimal satu kendaraan.
+func atur_pemegang(i: int, nama: String) -> bool:
+	if i < 0 or i >= kendaraan.size():
+		return false
+	if kendaraan[i]["dipakai"]:
+		kejadian.emit(tr("Kendaraan sedang dipakai dispatch, atur setelah kembali."), true)
+		return false
+	if nama != PEMEGANG_UMUM:
+		for j in kendaraan.size():
+			if j != i and pemegang_kendaraan(j) == nama:
+				kendaraan[j]["pemegang"] = PEMEGANG_UMUM   # lepas kendaraan lamanya
+	kendaraan[i]["pemegang"] = nama
+	bangunan_berubah.emit()
+	hansip_berubah.emit()
+	return true
+
+
+func jumlah_kendaraan_jenis(jenis: String) -> int:
+	var n: int = 0
+	for k in kendaraan:
+		if k["jenis"] == jenis:
+			n += 1
+	return n
+
+
+## Jual kendaraan (tidak sedang dipakai): sebagian harga kembali ke Anggaran Pembangunan.
+func jual_kendaraan(i: int) -> bool:
+	if i < 0 or i >= kendaraan.size() or kendaraan[i]["dipakai"]:
+		kejadian.emit(tr("Kendaraan sedang dipakai, tidak bisa dijual."), true)
+		return false
+	var jenis: String = kendaraan[i]["jenis"]
+	var kembali: int = int(float(JENIS_KENDARAAN[jenis]["harga"]) * PENGEMBALIAN_JUAL)
+	kendaraan.remove_at(i)
+	for h in hansip:   # indeks unit yang sedang dipakai dispatch bergeser
+		if h.kendaraan > i:
+			h.kendaraan -= 1
+	anggaran_pembangunan += kembali
+	kejadian.emit(tr("%s dijual, %s kembali ke Anggaran Pembangunan.") % [jenis, _rp(kembali)], false)
+	uang_berubah.emit()
+	bangunan_berubah.emit()
+	hansip_berubah.emit()
+	return true
 
 
 func nama_kendaraan(h: Hansip) -> String:
@@ -1466,7 +1549,7 @@ func kirim(l: Laporan, daftar: Array[Hansip]) -> void:
 		if h.bisa_dikirim():
 			h.laporan = l
 			l.dikirim.append(h)
-			h.kendaraan = _kendaraan_bebas_terbaik()
+			h.kendaraan = kendaraan_untuk(h)
 			if h.kendaraan >= 0:
 				kendaraan[h.kendaraan]["dipakai"] = true
 			h.rute = _rute_ke(h.posisi, l.lokasi_tampil)
@@ -1595,14 +1678,36 @@ func _tutup_laporan(l: Laporan, berhasil: bool, teks: String, diam: bool = false
 	if nyata and berhasil:
 		_malam["tertangkap"] += 1
 		kepercayaan = clampf(kepercayaan + KEPERCAYAAN_TANGKAP, 0.0, 100.0)
-		kas_operasional += HADIAH_TANGKAP
+		teks += _beri_bonus(l, int(HADIAH_MALING.get(l.jenis, HADIAH_TANGKAP)))
 		uang_berubah.emit()
 	elif nyata:
+		beruntun = 0
 		_kecurian(l.rt)
 	if not diam:
 		var judul: String = l.jenis if nyata or l.teplok() else "Laporan warga"
 		kejadian.emit(tr("%s (%s): %s") % [judul, l.nama_tempat, teks], nyata and not berhasil)
 		laporan_ditutup.emit(l, berhasil)
+
+
+## Bonus uang dispatch/misi berhasil (REFERENSI-UI §1 toast): hadiah dasar + Tepat Waktu (selesai sebelum
+## separuh waktu habis) × Beruntun (+10% per keberhasilan berturut-turut, maks +50%). Masuk Kas Operasional.
+## Mengembalikan rincian untuk teks kejadian, mis. " (+Rp 9.900: tepat waktu, beruntun ×1,1)".
+func _beri_bonus(l: Laporan, dasar: int) -> String:
+	var cepat: bool = l.waktu_awal > 0.0 and l.sisa_menit >= l.waktu_awal * BATAS_TEPAT_WAKTU
+	var kali: float = 1.0 + BONUS_PER_BERUNTUN * float(mini(beruntun, BERUNTUN_MAKS))
+	var total: int = int(float(dasar + (BONUS_TEPAT_WAKTU if cepat else 0)) * kali)
+	beruntun += 1
+	if total <= 0:
+		return ""
+	kas_operasional += total
+	_malam["bonus"] = int(_malam.get("bonus", 0)) + total
+	bonus_uang.emit(l.lokasi, total)
+	var rincian: PackedStringArray = PackedStringArray()
+	if cepat:
+		rincian.append(tr("tepat waktu"))
+	if kali > 1.0:
+		rincian.append(tr("beruntun ×%s") % String.num(kali, 1).replace(".", ","))
+	return " (+%s%s)" % [_rp(total), (": " + ", ".join(rincian)) if not rincian.is_empty() else ""]
 
 
 func _kecurian(rt_index: int) -> void:
@@ -1677,6 +1782,7 @@ func buat_misi(kunci: String) -> Laporan:
 	l.rumah = rumah
 	l.nama_tempat = "%s, %s" % [rumah["tempat"], rt[l.rt].nama()]
 	l.sisa_menit = data["batas"]
+	l.waktu_awal = l.sisa_menit
 	l.sumber = Laporan.Sumber.WARGA
 	misi_aktif.append(l)
 	kejadian.emit(tr("Misi dari Balai Desa: %s di %s.") % [l.jenis, l.nama_tempat], false)
@@ -1752,15 +1858,14 @@ func _tutup_misi(l: Laporan, berhasil: bool, teks: String) -> void:
 			kendaraan[h.kendaraan]["dipakai"] = false
 		h.kendaraan = -1
 		h.rute.clear()
+	var hadiah: String = ""
 	if berhasil:
 		kepercayaan = clampf(kepercayaan + float(data.get("percaya", 0.0)), 0.0, 100.0)
-		kas_operasional += int(data.get("kas", 0))
+		hadiah = _beri_bonus(l, int(data.get("kas", 0)))
 	else:
+		beruntun = 0
 		kepercayaan = clampf(kepercayaan + float(data.get("gagal", KEPERCAYAAN_MISI_GAGAL)), 0.0, 100.0)
 	uang_berubah.emit()
-	var hadiah: String = ""
-	if berhasil and int(data.get("kas", 0)) > 0:
-		hadiah = " (+%s)" % _rp(int(data["kas"]))
 	kejadian.emit(tr("Misi %s (%s): %s%s") % [l.jenis, l.nama_tempat, teks, hadiah], not berhasil)
 	laporan_ditutup.emit(l, berhasil)
 	var lama: int = jumlah_massa()
@@ -1911,7 +2016,7 @@ func _listrik_pulih() -> void:
 
 func _reset_malam() -> void:
 	_malam = {"datang": 0, "tertangkap": 0, "kecurian": 0, "tanpa_laporan": 0, "palsu": 0, "padam": false,
-		"rekaman": 0, "ikut_ronda": {}}
+		"rekaman": 0, "bonus": 0, "ikut_ronda": {}}
 	sudah_sidak_malam_ini = false
 
 
@@ -1973,7 +2078,7 @@ func _tutup_hari() -> void:
 		bar_rt.append("%s %d" % [r.nama(), int(r.bar)])
 	var ringkasan: Dictionary = {
 		"datang": _malam["datang"], "tertangkap": _malam["tertangkap"], "kecurian": _malam["kecurian"],
-		"tanpa_laporan": _malam["tanpa_laporan"], "palsu": _malam["palsu"], "padam": _malam["padam"],
+		"tanpa_laporan": _malam["tanpa_laporan"], "palsu": _malam["palsu"], "padam": _malam["padam"], "bonus": _malam.get("bonus", 0),
 		"iuran": iuran, "retribusi": retribusi, "gaji": biaya["gaji"], "listrik": biaya["listrik"], "perawatan": biaya["perawatan"],
 		"dana_desa": dana_desa, "kas": kas_operasional, "kepercayaan": kepercayaan, "catatan": catatan,
 		"bar_rt": ", ".join(bar_rt),
@@ -2188,11 +2293,14 @@ func beli_kendaraan(jenis: String) -> bool:
 	if level_balai < int(k["level"]) or kendaraan.size() >= KENDARAAN_MAKS[level_balai]:
 		kejadian.emit(tr("Kendaraan maks %d / jenis belum terbuka.") % KENDARAAN_MAKS[level_balai], true)
 		return false
+	if jumlah_kendaraan_jenis(jenis) >= KENDARAAN_MAKS_JENIS.get(jenis, 99):
+		kejadian.emit(tr("%s sudah maksimal (%d unit).") % [jenis, KENDARAAN_MAKS_JENIS[jenis]], true)
+		return false
 	if anggaran_pembangunan < int(k["harga"]):
 		kejadian.emit(tr("Anggaran Pembangunan tidak cukup."), true)
 		return false
 	anggaran_pembangunan -= int(k["harga"])
-	kendaraan.append({"jenis": jenis, "dipakai": false})
+	kendaraan.append({"jenis": jenis, "dipakai": false, "pemegang": PEMEGANG_UMUM})
 	kejadian.emit(tr("%s baru siap dipakai dispatch.") % jenis, false)
 	uang_berubah.emit()
 	bangunan_berubah.emit()
@@ -2216,12 +2324,32 @@ func beli_genset(jenis: String) -> bool:
 	return true
 
 
+## Alasan hansip h tidak bisa healing jenis ini (kosong = bisa). GDD §6.2: healing siang atau saat libur;
+## catur juga bisa saat Jaga Pos malam (pos sepi).
+func alasan_tak_bisa_healing(h: Hansip, jenis: String) -> String:
+	var d: Dictionary = Hansip.HEALING[jenis]
+	if level_balai < int(d["level"]):
+		return tr("%s butuh Balai Lv%d.") % [tr(String(d["nama"])), int(d["level"])]
+	if h.tumbang:
+		return tr("%s sedang tumbang, harus tidur dulu.") % h.nama
+	if h.sisa_mogok > 0:
+		return tr("%s sedang mogok.") % h.nama
+	if h.sedang_dispatch():
+		return tr("%s sedang dikirim menangani laporan.") % h.nama
+	if h.sudah_healing:
+		return tr("%s sudah healing hari ini.") % h.nama
+	if is_malam() and h.tugas != Hansip.Tugas.LIBUR and not (jenis == "catur" and h.tugas == Hansip.Tugas.JAGA_POS):
+		return tr("Malam hari: healing hanya untuk hansip Libur (atau main catur sambil Jaga Pos).")
+	if kas_operasional < int(d["biaya"]):
+		return tr("Kas Operasional tidak cukup.")
+	return ""
+
+
 func healing(h: Hansip, jenis: String) -> bool:
 	var d: Dictionary = Hansip.HEALING[jenis]
-	if level_balai < int(d["level"]) or is_malam() or h.sudah_healing or h.tumbang or h.sisa_mogok > 0:
-		return false
-	if kas_operasional < int(d["biaya"]):
-		kejadian.emit(tr("Kas Operasional tidak cukup."), true)
+	var alasan: String = alasan_tak_bisa_healing(h, jenis)
+	if not alasan.is_empty():
+		kejadian.emit(alasan, true)
 		return false
 	kas_operasional -= int(d["biaya"])
 	var stres_lama: float = h.stres

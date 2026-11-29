@@ -263,7 +263,10 @@ func segarkan() -> void:
 		(b["pilih_rt"] as OptionButton).disabled = h.sedang_dispatch()
 		(b["kopi"] as Button).disabled = GameState.stok_kopi <= 0 or h.sisa_mogok > 0
 		(b["gorengan"] as Button).disabled = GameState.stok_gorengan <= 0 or h.sisa_mogok > 0
-		(b["healing"] as Button).disabled = malam or h.sudah_healing or h.tumbang or h.sisa_mogok > 0
+		var hb: Button = b["healing"]
+		hb.disabled = h.sudah_healing or h.tumbang or h.sisa_mogok > 0
+		hb.text = tr("Sudah healing") if h.sudah_healing else tr("Healing")
+		hb.tooltip_text = tr("Siang: semua hansip. Malam: hansip Libur, atau main catur sambil Jaga Pos.")
 		(b["nama"] as Label).text = "%s%s · %s · Skill %d" % ["[KEPALA] " if h == GameState.kepala else "", h.nama, tr(h.nama_pangkat()), h.skill]
 		var jk: Button = b["jadi_kepala"]
 		jk.visible = h != GameState.kepala

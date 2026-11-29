@@ -21,6 +21,7 @@ func _jalankan() -> void:
 	gs = root.get_node("GameState")
 	gs.autosave_aktif = false
 	gs.laporan_baru.connect(_kirim_saran)
+	gs.misi_baru.connect(_kirim_saran)   # misi Balai Desa juga dikerjakan (gagal = massa protes)
 	gs.laporan_pagi.connect(_pagi)
 	gs.set_kecepatan(4)
 	var lv_lama: int = gs.level_balai

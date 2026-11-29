@@ -51,6 +51,7 @@ var nama_tempat: String = ""
 var sumber: Sumber = Sumber.WARGA
 var palsu: bool = false
 var sisa_menit: float = 60.0        # sebelum maling kabur
+var waktu_awal: float = 0.0         # sisa_menit saat laporan masuk (untuk bonus Tepat Waktu)
 var sisa_sisir: float = 0.0
 var status: Status = Status.MASUK
 var dikirim: Array[Hansip] = []

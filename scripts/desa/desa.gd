@@ -35,6 +35,13 @@ const TEX_PENANDA: Texture2D = preload("res://assets/ui/notif/maling.png")
 const TINGGI_PENANDA: float = 40.0
 const WARNA_PERKIRAAN: Color = Color(1.0, 0.55, 0.3, 0.8)
 const MODE_DISPATCH: int = 100
+const MODE_SIANG: int = 200                # + indeks RT
+const WARNA_TEKS_UANG: Color = Color("ffe066")
+const UKURAN_TEKS_UANG: int = 18
+const LAMA_TEKS_UANG: float = 2.0          # detik nyata
+const JARAK_NAIK_TEKS_UANG: float = 40.0
+const SEBARAN_SIANG: Vector2 = Vector2(48.0, 34.0)   # hansip siang bersantai di sekitar pos
+const KOTAK_KLIK_HANSIP: Rect2 = Rect2(-14.0, -36.0, 28.0, 40.0)   # relatif ke kaki sosok
 const WARNA_PENANDA_MISI: Color = Color(1.0, 0.85, 0.35)   # penanda misi Balai Desa (kuning)
 # Massa protes di depan balai (misi gagal)
 const TEX_EMOTE_MARAH: Texture2D = preload("res://assets/ui/emote/angry.png")
@@ -124,6 +131,9 @@ const ENERGI_LAMPU: float = 0.9
 @onready var objek: Node2D = $Objek
 @onready var cahaya_malam: CanvasModulate = $CahayaMalam
 @onready var kamera: Camera2D = $Kamera
+@onready var hud: CanvasLayer = get_node_or_null("HUD")
+
+var _hansip_kursor: Hansip = null   # hansip di bawah kursor (hover)
 
 var _kurva: Array[Curve2D] = []
 var _titik_jalan: Dictionary[Vector2i, Array] = {}   # grid 64 px → [[titik, setengah_lebar], ...]
@@ -220,6 +230,7 @@ func _ready() -> void:
 	GameState.laporan_baru.connect(_maling_muncul)
 	GameState.laporan_berubah.connect(_maling_terlihat)
 	GameState.laporan_ditutup.connect(_maling_selesai)
+	GameState.bonus_uang.connect(_teks_uang_melayang)
 	GameState.rt_berubah.connect(_atur_hansip)
 	_perbarui_langit()
 	_atur_jumlah_warga(true)
@@ -229,6 +240,12 @@ func _ready() -> void:
 		GameState._mulai_padam.call_deferred()
 	if OS.get_cmdline_user_args().has("--laporan"):
 		GameState._buat_laporan.call_deferred("Maling Jemuran", GameState.lokasi_rumah[5], 70.0, Laporan.Sumber.WARGA, false)
+	if OS.get_cmdline_user_args().has("--profil"):   # uji: buka profil hansip pertama & arahkan kamera
+		(func() -> void:
+			var h: Hansip = GameState.hansip[0]
+			if _sosok_hansip.has(h):
+				kamera.position = _sosok_hansip[h].position
+			hud.call("tampilkan_profil", h)).call_deferred()
 	if OS.get_cmdline_user_args().has("--uji-lv4"):
 		_uji_lv4.call_deferred()
 	# Tutorial sekali saja: diminta menu "Main Baru" (atau paksa dengan --tutorial).
@@ -278,6 +295,7 @@ func _process(delta: float) -> void:
 		if GameState.is_malam() != _malam_tampil:
 			_atur_hansip()
 	_sinkron_hansip()
+	_perbarui_sorot()
 	_gerakkan_massa(delta * float(GameState.kecepatan))
 	if _ikuti_hansip:
 		kamera.position = GameState.hansip[0].posisi
@@ -874,8 +892,10 @@ func _atur_hansip() -> void:
 				_sosok_hansip[h].call("suruh_pulang")
 			_sosok_hansip.erase(h)
 	for h in GameState.hansip:
-		var tampil: bool = (_malam_tampil and h.bisa_ronda()) or h.sedang_dispatch()
-		var mode: int = MODE_DISPATCH if h.sedang_dispatch() else h.tugas + h.rt * 10
+		# Malam: yang ronda. Siang: semua yang tidak tumbang/mogok bersantai dekat pos RT-nya.
+		var siang: bool = not _malam_tampil and not h.tumbang and h.sisa_mogok <= 0
+		var tampil: bool = (_malam_tampil and h.bisa_ronda()) or h.sedang_dispatch() or siang
+		var mode: int = MODE_DISPATCH if h.sedang_dispatch() else (MODE_SIANG + h.rt if siang else h.tugas + h.rt * 10)
 		var ada: bool = _sosok_hansip.has(h) and is_instance_valid(_sosok_hansip[h])
 		if ada and (not tampil or _tugas_tampil[h] != mode):
 			_sosok_hansip[h].call("suruh_pulang")
@@ -889,14 +909,68 @@ func _atur_hansip() -> void:
 			objek.add_child(w)
 			var tex: Texture2D = load("res://assets/karakter/npc/npc_%02d.png" % h.lembar_sprite)
 			w.call("siapkan", tex, h.kulit, kurva, _rng.randf_range(0.0, kurva.get_baked_length()), float(JALAN[idx]["lebar"]))
-			w.call("jadikan_hansip", h.tugas == Hansip.Tugas.JAGA_POS)
+			w.call("jadikan_hansip", h.tugas == Hansip.Tugas.JAGA_POS or mode >= MODE_SIANG)
 			if mode == MODE_DISPATCH:
 				w.set("dikendalikan", true)
 				w.position = h.posisi
+			elif mode >= MODE_SIANG:
+				w.position = GameState.rt[h.rt].pusat() + Vector2(_rng.randf_range(-SEBARAN_SIANG.x, SEBARAN_SIANG.x), _rng.randf_range(SEBARAN_SIANG.y * 0.3, SEBARAN_SIANG.y))
 			elif h.tugas == Hansip.Tugas.JAGA_POS:
 				w.position = GameState.rt[h.rt].posisi_pos + Vector2(_rng.randf_range(-24.0, 24.0), 14.0)
 			_sosok_hansip[h] = w
 			_tugas_tampil[h] = mode
+
+
+## "+Rp 7.500" kuning melayang naik lalu pudar di lokasi dispatch yang berhasil.
+func _teks_uang_melayang(pos: Vector2, jumlah: int) -> void:
+	var lbl: Label = Label.new()
+	lbl.text = "+%s" % GameState._rp(jumlah)
+	lbl.add_theme_font_size_override("font_size", UKURAN_TEKS_UANG)
+	lbl.add_theme_color_override("font_color", WARNA_TEKS_UANG)
+	lbl.add_theme_constant_override("outline_size", 5)
+	lbl.add_theme_color_override("font_outline_color", Color(0.2, 0.12, 0.05))
+	lbl.position = pos + Vector2(-40.0, -70.0)
+	_lapisan_penanda.add_child(lbl)
+	var tw: Tween = lbl.create_tween().set_parallel()
+	tw.tween_property(lbl, "position:y", lbl.position.y - JARAK_NAIK_TEKS_UANG, LAMA_TEKS_UANG)
+	tw.tween_property(lbl, "modulate:a", 0.0, LAMA_TEKS_UANG).set_delay(LAMA_TEKS_UANG * 0.5)
+	tw.chain().tween_callback(lbl.queue_free)
+
+
+## Hansip di bawah titik dunia p (untuk hover & klik profil). Ambil yang paling depan (y terbesar).
+func _hansip_di(p: Vector2) -> Hansip:
+	var terbaik: Hansip = null
+	var y_terbaik: float = -INF
+	for h: Hansip in _sosok_hansip:
+		var w: Node2D = _sosok_hansip[h]
+		if not is_instance_valid(w) or not w.visible or w.get("pulang"):
+			continue
+		if Rect2(w.position + KOTAK_KLIK_HANSIP.position, KOTAK_KLIK_HANSIP.size).has_point(p) and w.position.y > y_terbaik:
+			terbaik = h
+			y_terbaik = w.position.y
+	return terbaik
+
+
+## Sorot hansip di bawah kursor & yang profilnya sedang dibuka; kursor jadi tangan.
+func _perbarui_sorot() -> void:
+	var di_ui: bool = get_viewport().gui_get_hovered_control() != null
+	var arah: Hansip = null if di_ui else _hansip_di(get_global_mouse_position())
+	var terbuka: Hansip = hud.call("profil_terbuka") if hud else null
+	for h: Hansip in _sosok_hansip:
+		if is_instance_valid(_sosok_hansip[h]):
+			_sosok_hansip[h].call("sorot", h == arah or h == terbuka)
+	if arah != _hansip_kursor:
+		_hansip_kursor = arah
+		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if arah else Input.CURSOR_ARROW)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var klik: InputEventMouseButton = event as InputEventMouseButton
+	if klik and klik.pressed and klik.button_index == MOUSE_BUTTON_LEFT:
+		var h: Hansip = _hansip_di(get_global_mouse_position())
+		if h and hud:
+			hud.call("tampilkan_profil", h)
+			get_viewport().set_input_as_handled()
 
 
 ## Posisi hansip: yang dikirim digerakkan GameState (sosok mengikuti), yang lain sebaliknya.

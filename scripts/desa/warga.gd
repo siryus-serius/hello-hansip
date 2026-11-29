@@ -20,6 +20,9 @@ const KEC_MENEPI: float = 60.0           # px per detik game ke pinggir jalan
 const POSISI_TEPI: float = 0.5           # × lebar jalan dari tengah (bahu jalan)
 const NAIK_SAAT_BERKENDARA: float = 7.0
 const SKALA_KENDARAAN: float = 1.5
+const SHADER_GARIS: Shader = preload("res://assets/shader/outline.gdshader")
+const WARNA_GARIS_HANSIP: Color = Color(0.35, 0.95, 0.35)
+const WARNA_GARIS_SOROT: Color = Color(1.0, 0.9, 0.3)
 
 enum Arah { BAWAH, KIRI, ATAS, KANAN }   # baris 0..3; baris 1 menghadap kiri, kanan = baris 1 dibalik
 
@@ -40,6 +43,7 @@ var _lebar_jalan: float = 40.0
 var _geser_asal: float = 0.0
 var _sisa_menepi: float = 0.0
 var _kendaraan: Sprite2D
+var _bahan_garis: ShaderMaterial
 
 
 func siapkan(tex: Texture2D, kulit: int, jalur_baru: Curve2D, jarak_awal: float, lebar_jalan: float) -> void:
@@ -71,9 +75,20 @@ func jadikan_hansip(diam: bool) -> void:
 	topi.color = Color("3f6b2a")
 	topi.polygon = PackedVector2Array([Vector2(-7, -31), Vector2(7, -31), Vector2(7, -27), Vector2(9, -26), Vector2(-9, -26), Vector2(-7, -27)])
 	add_child(topi)
+	# Garis tepi hijau: pembeda hansip dari warga (bisa diklik untuk lihat profil).
+	_bahan_garis = ShaderMaterial.new()
+	_bahan_garis.shader = SHADER_GARIS
+	_bahan_garis.set_shader_parameter("warna_garis", WARNA_GARIS_HANSIP)
+	_sprite.material = _bahan_garis
 	if diam:
 		_sisa_diam = INF
 		_arah_hadap = Arah.BAWAH
+
+
+## Sorot saat kursor di atas hansip / profilnya dibuka.
+func sorot(ya: bool) -> void:
+	if _bahan_garis:
+		_bahan_garis.set_shader_parameter("warna_garis", WARNA_GARIS_SOROT if ya else WARNA_GARIS_HANSIP)
 
 
 func ikuti(p: Vector2) -> void:

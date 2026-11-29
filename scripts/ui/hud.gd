@@ -18,6 +18,10 @@ const WARNA_TOMBOL_TEKAN: Color = Color("704430")
 const WARNA_TOMBOL_MATI: Color = Color("5a4a42")
 const SCENE_PANEL: PackedScene = preload("res://scenes/ui/panel.tscn")
 const LAYER_HUD: int = 5
+const SCRIPT_PROFIL: GDScript = preload("res://scripts/ui/profil_hansip.gd")
+const POSISI_PROFIL_BAWAH: float = 60.0   # di atas bilah navigasi bawah
+
+var _profil: PanelContainer
 const INDEKS_PENGATURAN: int = 8
 const SCRIPT_NOTIFIKASI: GDScript = preload("res://scripts/ui/notifikasi.gd")
 const LEBAR_NOTIF: float = 330.0
@@ -71,6 +75,16 @@ func _ready() -> void:
 	notif.offset_top = 160.0
 	akar.add_child(notif)
 	notif.connect("minta_buka_dispatch", _buka_dispatch)
+	_profil = PanelContainer.new()
+	_profil.set_script(SCRIPT_PROFIL)
+	_profil.anchor_top = 1.0
+	_profil.anchor_bottom = 1.0
+	_profil.offset_left = 8.0
+	_profil.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_profil.offset_top = -POSISI_PROFIL_BAWAH
+	_profil.offset_bottom = -POSISI_PROFIL_BAWAH
+	akar.add_child(_profil)
+	_profil.connect("minta_buka_panel_hansip", func() -> void: _tekan_nav(1))
 	for i: int in PANEL_NAV:
 		_panel_nav[i] = _buat_panel(PANEL_NAV[i])
 	_laporan = _buat_panel("res://scripts/ui/laporan_pagi.gd")
@@ -172,6 +186,15 @@ func _laporan_masuk(_l: Laporan) -> void:
 		return
 	GameState.set_kecepatan(0)
 	_jeda_otomatis = true
+
+
+## Klik hansip di peta → kartu profil (dipanggil peta).
+func tampilkan_profil(h: Hansip) -> void:
+	_profil.call("tampilkan", h)
+
+
+func profil_terbuka() -> Hansip:
+	return _profil.get("hansip") if _profil.visible else null
 
 
 func _buka_dispatch() -> void:
